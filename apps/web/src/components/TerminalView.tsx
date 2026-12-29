@@ -85,7 +85,8 @@ export function TerminalView({
     const term = new Terminal({
       cursorBlink: true,
       scrollback: 3000,
-      smoothScrollDuration: 90,
+      // Keep 0 so direct viewport scrolling & touch momentum stay 100% synchronous and responsive
+      smoothScrollDuration: 0,
       fontFamily: '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace',
       fontSize: 12,
       lineHeight: 1.45,
@@ -156,16 +157,19 @@ export function TerminalView({
       }
     });
 
-    // Mobile smooth touch-scroll + inertial momentum + full-screen alternate buffer support
-    // Prevents browser pull-to-refresh while preserving tap-to-focus.
+    // Mobile high-responsiveness touch scrolling:
+    // - Normal buffer: directly drives .xterm-viewport.scrollTop at 60fps with 1.8x drag gain + iOS-like momentum
+    // - Alternate buffer (full-screen TUI): sends SGR wheel at viewport center (or arrows) with fast responsiveness
     let touchActive = false;
     let startY = 0;
     let lastY = 0;
     let lastTime = 0;
     let velocityPxPerMs = 0;
-    let pixelRemainder = 0;
+    let altPixelRemainder = 0;
     let hasDragged = false;
     let momentumRaf = 0;
+
+    const getViewport = () => el.querySelector('.xterm-viewport') as HTMLElement | null;
 
     const stopMomentum = () => {
       if (momentumRaf) {
@@ -174,30 +178,50 @@ export function TerminalView({
       }
     };
 
-    const applyLineScroll = (deltaLines: number): boolean => {
-      if (deltaLines === 0) return false;
-      const buf = term.buffer?.active;
-      if (buf?.type === 'alternate') {
-        const steps = Math.min(Math.abs(deltaLines), 3);
-        const scrollUp = deltaLines < 0;
-        const mouseMode = term.modes?.mouseTrackingMode;
-        const seq =
-          mouseMode && mouseMode !== 'none'
-            ? scrollUp
-              ? '\x1b[<64;1;1M'
-              : '\x1b[<65;1;1M'
-            : scrollUp
-              ? '\x1b[A'
-              : '\x1b[B';
-        for (let i = 0; i < steps; i += 1) {
-          sendRawRef.current(seq);
-        }
-        return true;
+    const scrollNormalByPixels = (deltaPx: number): boolean => {
+      if (deltaPx === 0) return false;
+      const viewport = getViewport();
+      if (viewport && viewport.scrollHeight > viewport.clientHeight) {
+        const maxTop = viewport.scrollHeight - viewport.clientHeight;
+        const prevTop = viewport.scrollTop;
+        const nextTop = Math.max(0, Math.min(maxTop, prevTop + deltaPx));
+        viewport.scrollTop = nextTop;
+        syncJumpButton(term);
+        return Math.abs(viewport.scrollTop - prevTop) >= 0.5;
       }
-      const prevY = buf?.viewportY ?? 0;
-      term.scrollLines(deltaLines);
+      const rowPx = getTerminalRowHeightPx(term, el);
+      const lines = deltaPx > 0 ? Math.ceil(deltaPx / rowPx) : Math.floor(deltaPx / rowPx);
+      if (lines === 0) return false;
+      const prevY = term.buffer?.active?.viewportY ?? 0;
+      term.scrollLines(lines);
       syncJumpButton(term);
       return (term.buffer?.active?.viewportY ?? 0) !== prevY;
+    };
+
+    const scrollAlternateByPixels = (deltaPx: number): void => {
+      // Higher gain (~9px per tick) so swiping through long full-screen TUIs feels effortless
+      const tickPx = Math.max(8, getTerminalRowHeightPx(term, el) * 0.5);
+      altPixelRemainder += deltaPx;
+      const ticks = Math.trunc(altPixelRemainder / tickPx);
+      if (ticks === 0) return;
+      altPixelRemainder -= ticks * tickPx;
+
+      const steps = Math.min(Math.abs(ticks), 6);
+      const scrollUp = ticks < 0;
+      const mouseMode = term.modes?.mouseTrackingMode;
+      const midCol = Math.max(1, Math.ceil((term.cols || 80) / 2));
+      const midRow = Math.max(1, Math.ceil((term.rows || 24) / 2));
+      const seq =
+        mouseMode && mouseMode !== 'none'
+          ? scrollUp
+            ? `\x1b[<64;${midCol};${midRow}M`
+            : `\x1b[<65;${midCol};${midRow}M`
+          : scrollUp
+            ? '\x1b[A'
+            : '\x1b[B';
+      for (let i = 0; i < steps; i += 1) {
+        sendRawRef.current(seq);
+      }
     };
 
     const onTouchStart = (e: TouchEvent) => {
@@ -213,7 +237,7 @@ export function TerminalView({
       lastY = t.clientY;
       lastTime = performance.now();
       velocityPxPerMs = 0;
-      pixelRemainder = 0;
+      altPixelRemainder = 0;
       hasDragged = false;
     };
 
@@ -226,7 +250,7 @@ export function TerminalView({
       lastY = t.clientY;
       lastTime = now;
 
-      if (!hasDragged && Math.abs(t.clientY - startY) < 4) {
+      if (!hasDragged && Math.abs(t.clientY - startY) < 3) {
         return;
       }
       hasDragged = true;
@@ -235,16 +259,15 @@ export function TerminalView({
         e.preventDefault();
       }
 
-      const scrollDeltaPx = -dy;
-      const instantV = Math.max(-6, Math.min(6, scrollDeltaPx / dt));
-      velocityPxPerMs = velocityPxPerMs * 0.3 + instantV * 0.7;
+      // 1.8x drag gain makes mobile terminal browsing feel light and responsive
+      const scrollDeltaPx = -dy * 1.8;
+      const instantV = Math.max(-12, Math.min(12, scrollDeltaPx / dt));
+      velocityPxPerMs = velocityPxPerMs * 0.25 + instantV * 0.75;
 
-      const rowPx = getTerminalRowHeightPx(term, el);
-      pixelRemainder += scrollDeltaPx;
-      const wholeLines = Math.trunc(pixelRemainder / rowPx);
-      if (wholeLines !== 0) {
-        pixelRemainder -= wholeLines * rowPx;
-        applyLineScroll(wholeLines);
+      if (term.buffer?.active?.type === 'alternate') {
+        scrollAlternateByPixels(scrollDeltaPx);
+      } else {
+        scrollNormalByPixels(scrollDeltaPx);
       }
     };
 
@@ -252,33 +275,29 @@ export function TerminalView({
       if (!touchActive) return;
       touchActive = false;
 
-      // Apply inertial deceleration only for normal scrollback buffer
-      if (
-        !hasDragged ||
-        Math.abs(velocityPxPerMs) < 0.14 ||
-        term.buffer?.active?.type === 'alternate'
-      ) {
+      if (!hasDragged || Math.abs(velocityPxPerMs) < 0.12) {
         return;
       }
 
-      let v = velocityPxPerMs;
+      const isAlt = term.buffer?.active?.type === 'alternate';
+      // Boost fast flicks gently so one brisk swipe can glide through long output
+      let v = velocityPxPerMs * (Math.abs(velocityPxPerMs) > 1.2 ? 1.35 : 1.0);
       let prevTs = performance.now();
-      let rem = pixelRemainder;
+      const decayPerFrame = isAlt ? 0.88 : 0.955;
 
       const step = (ts: number) => {
         const dt = Math.min(40, Math.max(1, ts - prevTs));
         prevTs = ts;
-        v *= Math.pow(0.92, dt / 16.67);
+        v *= Math.pow(decayPerFrame, dt / 16.67);
         if (Math.abs(v) < 0.04) {
           momentumRaf = 0;
           return;
         }
-        const rowPx = getTerminalRowHeightPx(term, el);
-        rem += v * dt;
-        const lines = Math.trunc(rem / rowPx);
-        if (lines !== 0) {
-          rem -= lines * rowPx;
-          const moved = applyLineScroll(lines);
+        const deltaPx = v * dt;
+        if (isAlt) {
+          scrollAlternateByPixels(deltaPx);
+        } else {
+          const moved = scrollNormalByPixels(deltaPx);
           if (!moved) {
             momentumRaf = 0;
             return;
