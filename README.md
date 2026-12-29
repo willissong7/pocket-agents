@@ -77,11 +77,11 @@ pagt
 git clone https://github.com/willissong7/pocket-agents.git
 cd pocket-agents
 
-# 安装依赖、全量构建并打包 CLI 离线包，随后安装到全局
+# 安装依赖、全量构建并打包固定文件名离线包，随后安装到全局（Windows / macOS / Linux 通用）
 pnpm install
 pnpm build
-pnpm --dir packages/cli pack
-npm install -g ./packages/cli/ki-studio-pocket-agents-*.tgz
+pnpm --dir packages/cli pack --out pocket-agents.tgz
+npm install -g ./packages/cli/pocket-agents.tgz
 
 # 验证全局命令已生效
 pagt --version

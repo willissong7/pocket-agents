@@ -31,13 +31,13 @@ Pocket Agent 采用「宿主机单端口核心服务（默认 `:3100`）+ 可选
 # 方式 A：通过 npm 全局安装（推荐）
 npm install -g @ki-studio/pocket-agents
 
-# 方式 B：从本仓库源码克隆构建并全局安装（需 pnpm >= 9）
+# 方式 B：从本仓库源码克隆构建并全局安装（Windows / macOS / Linux 通用，需 pnpm >= 9）
 git clone https://github.com/willissong7/pocket-agents.git
 cd pocket-agents
 pnpm install
 pnpm build
-pnpm --dir packages/cli pack
-npm install -g ./packages/cli/ki-studio-pocket-agents-*.tgz
+pnpm --dir packages/cli pack --out pocket-agents.tgz
+npm install -g ./packages/cli/pocket-agents.tgz
 ```
 
 验证安装成功并启动**交互式终端控制面板**：
