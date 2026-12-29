@@ -35,7 +35,7 @@ npm install -g pocket-agents
 pnpm install
 pnpm build
 pnpm --dir packages/cli pack
-npm install -g ./packages/cli/pocket-agents-0.1.0.tgz
+npm install -g ./packages/cli/pocket-agents-1.0.0.tgz
 ```
 
 验证安装成功并启动**交互式终端控制面板**：

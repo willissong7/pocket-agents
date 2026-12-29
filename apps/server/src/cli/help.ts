@@ -1,4 +1,4 @@
-export const CLI_VERSION = '0.1.0';
+export const CLI_VERSION = '1.0.0';
 
 const MAIN_HELP = `
 Pocket Agent CLI (pagt / pagent) v${CLI_VERSION}

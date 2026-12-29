@@ -130,14 +130,14 @@ function formatFormFactor(info?: PairClientInfo): string {
 const DECISION_OPTIONS = [
   {
     approve: true,
-    label: '1. 同意接入并签发通行证',
-    hint: '写入本机 devices 表，立即放行建连',
+    label: '1. 同意接入',
+    hint: '立即放行',
     dotColor: ansi.boldGreen,
   },
   {
     approve: false,
-    label: '2. 拒绝本次配对请求',
-    hint: '拦截连接，零写入数据库并销毁配对码',
+    label: '2. 拒绝接入',
+    hint: '拦截并作废',
     dotColor: ansi.boldRed,
   },
 ] as const;

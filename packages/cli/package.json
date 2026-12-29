@@ -1,6 +1,6 @@
 {
   "name": "pocket-agents",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Self-hosted mobile command center for local CLI AI agents (Codex CLI, Claude Code, AGY CLI, OpenCode, Pi Agent)",
   "license": "Apache-2.0",
   "homepage": "https://github.com/willissong7/pocket-agents",

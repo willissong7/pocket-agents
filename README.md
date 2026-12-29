@@ -45,7 +45,7 @@ pagt
 pnpm install
 pnpm build
 pnpm --dir packages/cli pack
-npm install -g ./packages/cli/pocket-agents-0.1.0.tgz
+npm install -g ./packages/cli/pocket-agents-1.0.0.tgz
 pagt --version
 ```
 
