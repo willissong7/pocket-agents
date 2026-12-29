@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 
@@ -16,7 +16,19 @@ interface TerminalViewProps {
 function isTerminalNearBottom(term: Terminal): boolean {
   const buf = term.buffer?.active;
   if (!buf) return true;
+  if (buf.type === 'alternate') return true;
   return buf.viewportY >= Math.max(0, buf.baseY - 2);
+}
+
+function getTerminalRowHeightPx(term: Terminal, container: HTMLElement): number {
+  const rowsEl = container.querySelector('.xterm-rows') as HTMLElement | null;
+  if (rowsEl && rowsEl.clientHeight > 0 && term.rows > 0) {
+    const measured = rowsEl.clientHeight / term.rows;
+    if (measured >= 8 && measured <= 48) return measured;
+  }
+  const fontSize = typeof term.options.fontSize === 'number' ? term.options.fontSize : 12;
+  const lineHeight = typeof term.options.lineHeight === 'number' ? term.options.lineHeight : 1.45;
+  return Math.max(12, fontSize * lineHeight);
 }
 
 export function TerminalView({
@@ -41,12 +53,39 @@ export function TerminalView({
   const resizeRef = useRef(onResize);
   resizeRef.current = onResize;
 
+  const [showJumpBottom, setShowJumpBottom] = useState(false);
+
+  const syncJumpButton = useCallback((term: Terminal | null) => {
+    if (!term) {
+      setShowJumpBottom(false);
+      return;
+    }
+    const buf = term.buffer?.active;
+    if (!buf || buf.type === 'alternate' || buf.baseY <= 0) {
+      setShowJumpBottom(false);
+      return;
+    }
+    const nearBottom = isTerminalNearBottom(term);
+    followBottomRef.current = nearBottom;
+    setShowJumpBottom(!nearBottom);
+  }, []);
+
+  const handleJumpToBottom = useCallback(() => {
+    const term = termRef.current;
+    if (!term) return;
+    followBottomRef.current = true;
+    setShowJumpBottom(false);
+    term.scrollToBottom();
+  }, []);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
 
     const term = new Terminal({
       cursorBlink: true,
+      scrollback: 3000,
+      smoothScrollDuration: 90,
       fontFamily: '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace',
       fontSize: 12,
       lineHeight: 1.45,
@@ -76,19 +115,22 @@ export function TerminalView({
     }
 
     followBottomRef.current = true;
+    setShowJumpBottom(false);
     if (initialOutputRef.current) {
       term.write(initialOutputRef.current, () => {
         term.scrollToBottom();
+        syncJumpButton(term);
       });
     }
 
     const scrollDisposable = term.onScroll(() => {
       if (!visibleRef.current) return;
-      followBottomRef.current = isTerminalNearBottom(term);
+      syncJumpButton(term);
     });
 
     const dataDisposable = term.onData((data) => {
       followBottomRef.current = true;
+      setShowJumpBottom(false);
       sendRawRef.current(data);
     });
 
@@ -98,17 +140,160 @@ export function TerminalView({
       if (mode === 'reset') {
         term.reset();
         followBottomRef.current = true;
+        setShowJumpBottom(false);
       }
       if (data) {
         term.write(data, () => {
           if (shouldFollow) {
             term.scrollToBottom();
           }
+          if (visibleRef.current) {
+            syncJumpButton(term);
+          }
         });
       } else if (shouldFollow) {
         term.scrollToBottom();
       }
     });
+
+    // Mobile smooth touch-scroll + inertial momentum + full-screen alternate buffer support
+    // Prevents browser pull-to-refresh while preserving tap-to-focus.
+    let touchActive = false;
+    let startY = 0;
+    let lastY = 0;
+    let lastTime = 0;
+    let velocityPxPerMs = 0;
+    let pixelRemainder = 0;
+    let hasDragged = false;
+    let momentumRaf = 0;
+
+    const stopMomentum = () => {
+      if (momentumRaf) {
+        window.cancelAnimationFrame(momentumRaf);
+        momentumRaf = 0;
+      }
+    };
+
+    const applyLineScroll = (deltaLines: number): boolean => {
+      if (deltaLines === 0) return false;
+      const buf = term.buffer?.active;
+      if (buf?.type === 'alternate') {
+        const steps = Math.min(Math.abs(deltaLines), 3);
+        const scrollUp = deltaLines < 0;
+        const mouseMode = term.modes?.mouseTrackingMode;
+        const seq =
+          mouseMode && mouseMode !== 'none'
+            ? scrollUp
+              ? '\x1b[<64;1;1M'
+              : '\x1b[<65;1;1M'
+            : scrollUp
+              ? '\x1b[A'
+              : '\x1b[B';
+        for (let i = 0; i < steps; i += 1) {
+          sendRawRef.current(seq);
+        }
+        return true;
+      }
+      const prevY = buf?.viewportY ?? 0;
+      term.scrollLines(deltaLines);
+      syncJumpButton(term);
+      return (term.buffer?.active?.viewportY ?? 0) !== prevY;
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) {
+        touchActive = false;
+        stopMomentum();
+        return;
+      }
+      const t = e.touches[0]!;
+      stopMomentum();
+      touchActive = true;
+      startY = t.clientY;
+      lastY = t.clientY;
+      lastTime = performance.now();
+      velocityPxPerMs = 0;
+      pixelRemainder = 0;
+      hasDragged = false;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!touchActive || e.touches.length !== 1) return;
+      const t = e.touches[0]!;
+      const now = performance.now();
+      const dy = t.clientY - lastY;
+      const dt = Math.max(1, now - lastTime);
+      lastY = t.clientY;
+      lastTime = now;
+
+      if (!hasDragged && Math.abs(t.clientY - startY) < 4) {
+        return;
+      }
+      hasDragged = true;
+      // Block browser pull-to-refresh and page overscroll completely
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+
+      const scrollDeltaPx = -dy;
+      const instantV = Math.max(-6, Math.min(6, scrollDeltaPx / dt));
+      velocityPxPerMs = velocityPxPerMs * 0.3 + instantV * 0.7;
+
+      const rowPx = getTerminalRowHeightPx(term, el);
+      pixelRemainder += scrollDeltaPx;
+      const wholeLines = Math.trunc(pixelRemainder / rowPx);
+      if (wholeLines !== 0) {
+        pixelRemainder -= wholeLines * rowPx;
+        applyLineScroll(wholeLines);
+      }
+    };
+
+    const onTouchEnd = () => {
+      if (!touchActive) return;
+      touchActive = false;
+
+      // Apply inertial deceleration only for normal scrollback buffer
+      if (
+        !hasDragged ||
+        Math.abs(velocityPxPerMs) < 0.14 ||
+        term.buffer?.active?.type === 'alternate'
+      ) {
+        return;
+      }
+
+      let v = velocityPxPerMs;
+      let prevTs = performance.now();
+      let rem = pixelRemainder;
+
+      const step = (ts: number) => {
+        const dt = Math.min(40, Math.max(1, ts - prevTs));
+        prevTs = ts;
+        v *= Math.pow(0.92, dt / 16.67);
+        if (Math.abs(v) < 0.04) {
+          momentumRaf = 0;
+          return;
+        }
+        const rowPx = getTerminalRowHeightPx(term, el);
+        rem += v * dt;
+        const lines = Math.trunc(rem / rowPx);
+        if (lines !== 0) {
+          rem -= lines * rowPx;
+          const moved = applyLineScroll(lines);
+          if (!moved) {
+            momentumRaf = 0;
+            return;
+          }
+        }
+        momentumRaf = window.requestAnimationFrame(step);
+      };
+
+      momentumRaf = window.requestAnimationFrame(step);
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd, { passive: true });
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true });
 
     const observer = new ResizeObserver(() => {
       if (!visibleRef.current) return;
@@ -118,6 +303,7 @@ export function TerminalView({
         if (followBottomRef.current) {
           term.scrollToBottom();
         }
+        syncJumpButton(term);
       } catch {
         // Ignore resize error when hidden
       }
@@ -128,6 +314,11 @@ export function TerminalView({
     fitRef.current = fitAddon;
 
     return () => {
+      stopMomentum();
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
       observer.disconnect();
       unsub();
       scrollDisposable.dispose();
@@ -136,11 +327,12 @@ export function TerminalView({
       termRef.current = null;
       fitRef.current = null;
     };
-  }, [agentId, subscribeTerminal]);
+  }, [agentId, subscribeTerminal, syncJumpButton]);
 
   useEffect(() => {
     if (!visible || !fitRef.current || !termRef.current) return;
     followBottomRef.current = true;
+    setShowJumpBottom(false);
     let rafId = 0;
     const snapBottom = () => {
       const term = termRef.current;
@@ -149,6 +341,7 @@ export function TerminalView({
         fitRef.current?.fit();
         resizeRef.current(term.cols, term.rows);
         term.scrollToBottom();
+        syncJumpButton(term);
       } catch {
         // Ignore fit failure
       }
@@ -157,11 +350,13 @@ export function TerminalView({
       snapBottom();
       rafId = window.requestAnimationFrame(() => {
         termRef.current?.scrollToBottom();
+        syncJumpButton(termRef.current);
       });
     }, 30);
     const timer2 = window.setTimeout(() => {
       if (visibleRef.current && followBottomRef.current) {
         termRef.current?.scrollToBottom();
+        syncJumpButton(termRef.current);
       }
     }, 150);
     return () => {
@@ -169,16 +364,27 @@ export function TerminalView({
       window.clearTimeout(timer2);
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [visible]);
+  }, [visible, syncJumpButton]);
 
   return (
     <div
       data-testid="xterm-container"
-      className={`flex-1 min-h-0 mx-4 my-3 rounded-xl border border-[#1f293d] bg-[#080a0f] overflow-hidden ${
+      className={`relative flex-1 min-h-0 mx-4 my-3 rounded-xl border border-[#1f293d] bg-[#080a0f] overflow-hidden overscroll-none ${
         visible ? 'flex flex-col' : 'hidden'
       }`}
     >
-      <div ref={containerRef} className="w-full h-full" />
+      <div ref={containerRef} className="w-full h-full touch-none overscroll-none" />
+      {showJumpBottom && (
+        <button
+          type="button"
+          data-testid="xterm-jump-bottom-btn"
+          onClick={handleJumpToBottom}
+          className="absolute right-3 bottom-3 z-10 inline-flex items-center gap-1 rounded-full border border-sky-400/45 bg-[#0f172a]/90 px-3 py-1.5 text-[11px] font-semibold text-[#38bdf8] shadow-[0_6px_18px_rgba(0,0,0,0.45)] backdrop-blur hover:bg-[#1e293b] active:scale-95 transition cursor-pointer"
+        >
+          <span>↓</span>
+          <span>回到底部</span>
+        </button>
+      )}
     </div>
   );
 }

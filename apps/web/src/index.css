@@ -39,6 +39,7 @@ body,
   font-family: var(--font-sans);
   background: var(--bg-outer);
   color: var(--text-primary);
+  overscroll-behavior-y: none;
 }
 
 .font-mono-code {
@@ -56,6 +57,17 @@ body,
 .xterm {
   height: 100%;
   padding: 6px;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+.xterm-viewport {
+  overscroll-behavior: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.xterm-screen {
+  touch-action: none;
 }
 
 /* Firefly breathing glow for live / unread activity */
