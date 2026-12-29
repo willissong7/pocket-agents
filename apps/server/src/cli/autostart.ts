@@ -236,6 +236,14 @@ export async function stopAutostartRuntime(): Promise<void> {
 
   if (platform === 'linux') {
     await execFileAsync('systemctl', ['--user', 'stop', LINUX_SERVICE]).catch(() => undefined);
+    return;
+  }
+
+  if (platform === 'win32') {
+    await execFileAsync('schtasks', ['/End', '/TN', WIN_TASK_NAME], {
+      windowsHide: true,
+      timeout: 4000,
+    }).catch(() => undefined);
   }
 }
 

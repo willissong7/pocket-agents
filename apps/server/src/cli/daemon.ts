@@ -38,8 +38,48 @@ export async function checkHealthEndpoint(port: number, timeoutMs = 600): Promis
   }
 }
 
+export function parseWindowsNetstatListeningPid(
+  stdout: string,
+  port: number,
+  selfPid: number = process.pid,
+): number | null {
+  const suffix = `:${port}`;
+  for (const rawLine of stdout.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || !/^tcp\b/i.test(line)) continue;
+    const parts = line.split(/\s+/);
+    if (parts.length < 4) continue;
+    const localAddr = parts[1] ?? '';
+    const foreignAddr = parts[2] ?? '';
+    const state = parts[3] ?? '';
+    const pidToken = parts[parts.length - 1] ?? '';
+    if (!localAddr.endsWith(suffix)) continue;
+    const isListening =
+      /^listening$/i.test(state) ||
+      foreignAddr === '0.0.0.0:0' ||
+      foreignAddr === '[::]:0' ||
+      foreignAddr === '*:*';
+    if (!isListening) continue;
+    const pid = Number(pidToken);
+    if (Number.isInteger(pid) && pid > 0 && pid !== selfPid) {
+      return pid;
+    }
+  }
+  return null;
+}
+
 async function findListeningPidOnPort(port: number): Promise<number | null> {
-  if (process.platform === 'win32') return null;
+  if (process.platform === 'win32') {
+    try {
+      const { stdout } = await execFileAsync('netstat', ['-ano', '-p', 'tcp'], {
+        windowsHide: true,
+        timeout: 4000,
+      });
+      return parseWindowsNetstatListeningPid(stdout, port, process.pid);
+    } catch {
+      return null;
+    }
+  }
   try {
     const { stdout } = await execFileAsync('lsof', [
       '-nP',
@@ -56,6 +96,53 @@ async function findListeningPidOnPort(port: number): Promise<number | null> {
     return null;
   } catch {
     return null;
+  }
+}
+
+async function terminateProcessTree(pid: number): Promise<void> {
+  if (!isProcessAlive(pid)) return;
+
+  if (process.platform === 'win32') {
+    try {
+      // Kill the entire process tree (/T) so node-pty / conhost child handles release conpty.node immediately
+      await execFileAsync('taskkill', ['/PID', String(pid), '/T', '/F'], {
+        windowsHide: true,
+        timeout: 5000,
+      });
+    } catch {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // ignore if already exited
+      }
+    }
+
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      if (!isProcessAlive(pid)) break;
+      await new Promise((r) => setTimeout(r, 120));
+    }
+    // Brief grace window so Windows kernel finishes unmapping native .node DLL locks before immediate reinstall
+    await new Promise((r) => setTimeout(r, 350));
+    return;
+  }
+
+  try {
+    process.kill(pid, 'SIGTERM');
+  } catch {
+    return;
+  }
+
+  const deadline = Date.now() + 4000;
+  while (Date.now() < deadline) {
+    if (!isProcessAlive(pid)) return;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    // ignore
   }
 }
 
@@ -197,34 +284,21 @@ export async function stopDaemon(
     await stopAutostartRuntime();
   }
 
-  if (!pid) {
-    return { stopped: true, mode };
+  if (pid) {
+    await terminateProcessTree(pid);
+    await removeRuntimeFilesIfPidMatches(dataDir, pid);
   }
 
-  if (isProcessAlive(pid)) {
-    try {
-      process.kill(pid, 'SIGTERM');
-    } catch {
-      await removeRuntimeFilesIfPidMatches(dataDir, pid);
-      return { stopped: true, pid, mode };
+  // Secondary orphan sweep: if another daemon is still holding the listening port (e.g., stale server.pid), stop it too
+  const checkPort = status.meta?.port ?? fallbackPort;
+  if (checkPort && (await checkHealthEndpoint(checkPort, 300))) {
+    const orphanPid = await findListeningPidOnPort(checkPort);
+    if (orphanPid && orphanPid !== pid) {
+      await terminateProcessTree(orphanPid);
+      await removeRuntimeFilesIfPidMatches(dataDir, orphanPid);
     }
   }
 
-  const deadline = Date.now() + 4000;
-  while (Date.now() < deadline) {
-    if (!isProcessAlive(pid)) {
-      await removeRuntimeFilesIfPidMatches(dataDir, pid);
-      return { stopped: true, pid, mode };
-    }
-    await new Promise((r) => setTimeout(r, 150));
-  }
-
-  try {
-    process.kill(pid, 'SIGKILL');
-  } catch {
-    // ignore
-  }
-  await removeRuntimeFilesIfPidMatches(dataDir, pid);
   return { stopped: true, pid, mode };
 }
 

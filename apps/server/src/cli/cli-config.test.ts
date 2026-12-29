@@ -11,6 +11,7 @@ import {
 import { loadServerConfig, normalizePublicEndpoint } from '../config/env.js';
 import { DeviceStore, summarizeUserAgent } from '../auth/device-store.js';
 import { buildLaunchdPlist, buildSystemdUnit } from './autostart.js';
+import { parseWindowsNetstatListeningPid } from './daemon.js';
 import { clearLogFile, readLogTailLines, rotateLogIfNeeded } from './log-rotator.js';
 import { resolveWebDistDir } from '../static-web.js';
 
@@ -196,5 +197,23 @@ describe('CLI config, path resolution, SQLite DeviceStore, log rotation, and aut
     } finally {
       await fsp.rm(tmpDir, { recursive: true, force: true });
     }
+  });
+
+  it('parses Windows netstat -ano listening PID across IPv4, IPv6, and localized states', () => {
+    const sampleEn = [
+      'Active Connections',
+      '  Proto  Local Address          Foreign Address        State           PID',
+      '  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       904',
+      '  TCP    192.168.1.138:3100     192.168.1.99:54122     ESTABLISHED     8888',
+      '  TCP    0.0.0.0:3100           0.0.0.0:0              LISTENING       24680',
+    ].join('\r\n');
+    expect(parseWindowsNetstatListeningPid(sampleEn, 3100, 9999)).toBe(24680);
+    expect(parseWindowsNetstatListeningPid(sampleEn, 3100, 24680)).toBeNull();
+    expect(parseWindowsNetstatListeningPid(sampleEn, 3200, 9999)).toBeNull();
+
+    const sampleZhIpv6 = [
+      '  TCP    [::]:3100              [::]:0                 侦听            31337',
+    ].join('\r\n');
+    expect(parseWindowsNetstatListeningPid(sampleZhIpv6, 3100, 9999)).toBe(31337);
   });
 });
