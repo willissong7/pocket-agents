@@ -1,4 +1,4 @@
-# Pocket Agent (`pocket-agents`)
+# Pocket Agent (`@ki-studio/pocket-agents`)
 
 自托管的本地 CLI AI Agent 移动端指挥中心（Apache-2.0 开源）。
 
@@ -31,7 +31,7 @@
 ### 方式一：全局安装（推荐）
 
 ```bash
-npm install -g pocket-agents
+npm install -g @ki-studio/pocket-agents
 
 # 启动全中文交互式控制面板（无需记忆子命令）
 pagt
@@ -45,7 +45,7 @@ pagt
 pnpm install
 pnpm build
 pnpm --dir packages/cli pack
-npm install -g ./packages/cli/pocket-agents-1.0.0.tgz
+npm install -g ./packages/cli/ki-studio-pocket-agents-1.0.0.tgz
 pagt --version
 ```
 
@@ -97,7 +97,7 @@ pocket-agents/
 │   └── web/             # React 19 + Vite + Tailwind CSS + xterm.js PWA 前端
 ├── packages/
 │   ├── shared/          # 零外部依赖的共享协议类型与 Zod Schema
-│   └── cli/             # 对外发布的 npm 包（pocket-agents），聚合后端与前端产物
+│   └── cli/             # 对外发布的 npm 包（@ki-studio/pocket-agents），聚合后端与前端产物
 └── docs/
     ├── manual/          # 面向用户的图文使用手册
     └── security/        # 鉴权、密码学与公网接入原理文档
@@ -119,7 +119,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build    # 全量类型检查�
 ```bash
 pagt autostart off
 pagt stop
-npm uninstall -g pocket-agents
+npm uninstall -g @ki-studio/pocket-agents
 # 可选：删除本机配置与设备数据库
 rm -rf ~/.pocket-agent
 ```

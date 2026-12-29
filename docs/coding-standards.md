@@ -20,7 +20,7 @@ pocket-agents/
 │   │       ├── agent.ts            # AgentStatus 与白名单配置类型
 │   │       ├── file-viewer.ts      # 远程只读文件阅读器协议与校验 Schema
 │   │       └── index.ts
-│   └── cli/                        # 唯一可发布开源 CLI 包（pocket-agents，bin: pagt / pagent）
+│   └── cli/                        # 唯一可发布开源 CLI 包（@ki-studio/pocket-agents，bin: pagt / pagent）
 ├── apps/
 │   ├── server/                     # Node.js 宿主机后端（默认 127.0.0.1，支持受控局域网监听与反代转发）
 │   │   ├── src/

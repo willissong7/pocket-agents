@@ -10,7 +10,7 @@
     "start:lan": "pnpm start",
     "dev:server": "pnpm --filter @pocket-agent/server dev",
     "dev:web": "pnpm --filter @pocket-agent/web dev",
-    "build": "pnpm --filter @pocket-agent/shared build && pnpm --filter @pocket-agent/server build && pnpm --filter @pocket-agent/web build && pnpm --filter pocket-agents build",
+    "build": "pnpm --filter @pocket-agent/shared build && pnpm --filter @pocket-agent/server build && pnpm --filter @pocket-agent/web build && pnpm --filter @ki-studio/pocket-agents build",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm --filter @pocket-agent/shared test && pnpm --filter @pocket-agent/server test && pnpm --filter @pocket-agent/web test",

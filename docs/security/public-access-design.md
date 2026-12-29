@@ -1,6 +1,6 @@
 # Pocket Agent 公网接入方案与安全加固设计
 
-> **适用版本**：`pocket-agents`（`pagt` CLI，单端口 + 任意上下文子路径自适应模式）
+> **适用版本**：`@ki-studio/pocket-agents`（`pagt` CLI，单端口 + 任意上下文子路径自适应模式）
 
 ---
 

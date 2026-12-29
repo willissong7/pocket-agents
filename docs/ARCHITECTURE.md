@@ -7,7 +7,7 @@
 - `apps/server/`：宿主机后端与 CLI 源码（Fastify + Socket.IO + `node-pty` + `node:sqlite` + 外部会话监听 + 远程只读文件服务 + `pagt` 交互式控制面板），私有包 `@pocket-agent/server`，通过 `exports["./cli"]` 暴露 CLI 入口
 - `apps/web/`：移动端/PC 端 PWA 指挥中心前端源码（React 19 + Vite + Tailwind CSS + xterm.js），私有包 `@pocket-agent/web`
 - `packages/shared/`：纯 TypeScript 共享协议与 Zod Schema（`@pocket-agent/shared`），零 Node/DOM 依赖
-- `packages/cli/`：唯一对外发布的开源 npm 包（`pocket-agents`，全局命令 `pagt` / `pagent`），通过 `esbuild` 将 `server` + `shared` 打入 `dist/bin.js`，并将 `apps/web` 构建产物拷入 `dist/web/`
+- `packages/cli/`：唯一对外发布的开源 npm 包（`@ki-studio/pocket-agents`，全局命令 `pagt` / `pagent`），通过 `esbuild` 将 `server` + `shared` 打入 `dist/bin.js`，并将 `apps/web` 构建产物拷入 `dist/web/`
 - `docs/`：随开源仓库留存的正式文档目录：
   - `docs/ARCHITECTURE.md`：目录结构规范（本文件）
   - `docs/coding-standards.md`：编码与安全开发规范

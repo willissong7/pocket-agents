@@ -1,4 +1,4 @@
-# Pocket Agent (`pocket-agents`)
+# Pocket Agent (`@ki-studio/pocket-agents`)
 
 开源自托管的本地 AI 命令行工具移动端指挥中心（Apache-2.0）。
 
@@ -17,7 +17,7 @@
 
 ```bash
 # 全局安装
-npm install -g pocket-agents
+npm install -g @ki-studio/pocket-agents
 
 # 打开全中文交互式控制面板（推荐，无需记忆子命令）
 pagt
@@ -66,7 +66,7 @@ pagt --help                           # 查看完整帮助手册
 ```bash
 pagt autostart off
 pagt stop
-npm uninstall -g pocket-agents
+npm uninstall -g @ki-studio/pocket-agents
 
 # （可选）清除本机配置、配对设备库与日志
 rm -rf ~/.pocket-agent
