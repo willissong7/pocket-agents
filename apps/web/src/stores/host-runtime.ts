@@ -838,11 +838,8 @@ export class HostRuntimeController {
     if (this.disposed) return;
     this.recordSeq(ev.agentId, ev.seq);
     const nextRaw = ((this.state.rawOutputByAgent[ev.agentId] ?? '') + ev.chunk).slice(-65_536);
-    this.state = {
-      ...this.state,
-      rawOutputByAgent: { ...this.state.rawOutputByAgent, [ev.agentId]: nextRaw },
-    };
-    this.callbacks.onStateChange();
+    // Keep latest raw snapshot for TerminalView initial mount without forcing a full React re-render on every PTY chunk
+    this.state.rawOutputByAgent[ev.agentId] = nextRaw;
     this.callbacks.onTerminal(this.hostId, ev.agentId, 'append', ev.chunk);
   }
 

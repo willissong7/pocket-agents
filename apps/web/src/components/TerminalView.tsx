@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
+import { WebglAddon } from '@xterm/addon-webgl';
 
 interface TerminalViewProps {
   agentId: string;
@@ -21,6 +22,11 @@ function isTerminalNearBottom(term: Terminal): boolean {
 }
 
 function getTerminalRowHeightPx(term: Terminal, container: HTMLElement): number {
+  const canvasEl = container.querySelector('.xterm-screen canvas') as HTMLElement | null;
+  if (canvasEl && canvasEl.clientHeight > 0 && term.rows > 0) {
+    const measured = canvasEl.clientHeight / term.rows;
+    if (measured >= 8 && measured <= 48) return measured;
+  }
   const rowsEl = container.querySelector('.xterm-rows') as HTMLElement | null;
   if (rowsEl && rowsEl.clientHeight > 0 && term.rows > 0) {
     const measured = rowsEl.clientHeight / term.rows;
@@ -29,6 +35,10 @@ function getTerminalRowHeightPx(term: Terminal, container: HTMLElement): number 
   const fontSize = typeof term.options.fontSize === 'number' ? term.options.fontSize : 12;
   const lineHeight = typeof term.options.lineHeight === 'number' ? term.options.lineHeight : 1.45;
   return Math.max(12, fontSize * lineHeight);
+}
+
+function isCoarsePointerDevice(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
 }
 
 export function TerminalView({
@@ -52,8 +62,8 @@ export function TerminalView({
   sendRawRef.current = onSendRaw;
   const resizeRef = useRef(onResize);
   resizeRef.current = onResize;
-  const clearTouchScrollRef = useRef<() => void>(() => {});
-  const isTouchScrollingRef = useRef(false);
+  const clearVisualOffsetRef = useRef<() => void>(() => {});
+  const isNativeScrollingRef = useRef(false);
 
   const [showJumpBottom, setShowJumpBottom] = useState(false);
   const showJumpBottomRef = useRef(false);
@@ -77,7 +87,7 @@ export function TerminalView({
         return;
       }
       const nearBottom = isTerminalNearBottom(term);
-      if (allowReenableFollow && !isTouchScrollingRef.current) {
+      if (allowReenableFollow && !isNativeScrollingRef.current) {
         followBottomRef.current = nearBottom;
       } else if (!nearBottom) {
         followBottomRef.current = false;
@@ -90,10 +100,14 @@ export function TerminalView({
   const handleJumpToBottom = useCallback(() => {
     const term = termRef.current;
     if (!term) return;
-    clearTouchScrollRef.current();
+    clearVisualOffsetRef.current();
     followBottomRef.current = true;
     updateJumpButtonState(false);
     term.scrollToBottom();
+    const viewport = containerRef.current?.querySelector('.xterm-viewport') as HTMLElement | null;
+    if (viewport) {
+      viewport.scrollTop = viewport.scrollHeight;
+    }
   }, [updateJumpButtonState]);
 
   useEffect(() => {
@@ -103,7 +117,6 @@ export function TerminalView({
     const term = new Terminal({
       cursorBlink: true,
       scrollback: 3000,
-      // Keep 0 so scrollToLine updates buffer.ydisp immediately without async animation lag
       smoothScrollDuration: 0,
       fontFamily: '"JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace',
       fontSize: 12,
@@ -127,147 +140,103 @@ export function TerminalView({
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
     term.open(el);
+
+    // Load GPU-accelerated WebGL renderer (<1ms/frame) with automatic fallback to DOM renderer
+    let webglAddon: WebglAddon | null = null;
+    try {
+      const addon = new WebglAddon();
+      addon.onContextLoss(() => {
+        try {
+          addon.dispose();
+        } catch {
+          // Ignore dispose error
+        }
+        if (webglAddon === addon) {
+          webglAddon = null;
+        }
+      });
+      term.loadAddon(addon);
+      webglAddon = addon;
+    } catch {
+      webglAddon = null;
+    }
+
     try {
       fitAddon.fit();
     } catch {
       // Ignore fit error when initially hidden
     }
 
-    // Cached DOM metrics & elements to keep touch/rAF hot paths 100% reflow-free
-    let cachedScreenEl: HTMLElement | null = null;
+    const viewportEl = el.querySelector('.xterm-viewport') as HTMLElement | null;
+    const screenEl = el.querySelector('.xterm-screen') as HTMLElement | null;
     let cachedRowPx = getTerminalRowHeightPx(term, el);
-    const refreshCachedMetrics = () => {
-      cachedScreenEl = el.querySelector('.xterm-screen') as HTMLElement | null;
-      cachedRowPx = getTerminalRowHeightPx(term, el);
-    };
-    refreshCachedMetrics();
-
-    // Subpixel GPU-accelerated touch scroll state (Normal buffer) + capture-phase isolation
-    let touchActive = false;
-    let hasDragged = false;
-    let startX = 0;
-    let startY = 0;
-    let lastY = 0;
-    let subpixelActive = false;
-    let virtualScrollPx = 0;
     let renderedLine = term.buffer?.active?.viewportY ?? 0;
+    let touchDown = false;
+    let scrollIdleTimer = 0;
+    let tapStartX = 0;
+    let tapStartY = 0;
+    let tapMoved = false;
+
+    // Alternate-buffer (full-screen TUI) fallback swipe state
+    let altTouchActive = false;
+    let altLastY = 0;
     let altPixelRemainder = 0;
-    let momentumRaf = 0;
-    let settleRaf = 0;
-    const recentSamples: Array<{ y: number; t: number }> = [];
 
-    const stopAnimations = () => {
-      if (momentumRaf) {
-        window.cancelAnimationFrame(momentumRaf);
-        momentumRaf = 0;
-      }
-      if (settleRaf) {
-        window.cancelAnimationFrame(settleRaf);
-        settleRaf = 0;
+    const clearScrollIdleTimer = () => {
+      if (scrollIdleTimer) {
+        window.clearTimeout(scrollIdleTimer);
+        scrollIdleTimer = 0;
       }
     };
 
-    const clearSubpixelOffset = () => {
-      subpixelActive = false;
-      isTouchScrollingRef.current = touchActive;
-      if (cachedScreenEl) {
-        cachedScreenEl.style.transform = '';
-        cachedScreenEl.style.willChange = '';
+    const clearVisualOffset = () => {
+      clearScrollIdleTimer();
+      isNativeScrollingRef.current = false;
+      if (screenEl) {
+        screenEl.style.transform = '';
+        screenEl.style.willChange = '';
       }
     };
+    clearVisualOffsetRef.current = clearVisualOffset;
 
-    const clearTouchScroll = () => {
-      stopAnimations();
-      touchActive = false;
-      hasDragged = false;
-      clearSubpixelOffset();
-    };
-    clearTouchScrollRef.current = clearTouchScroll;
-
-    const applyVisualTransform = () => {
-      if (!subpixelActive || !cachedScreenEl) return;
-      const offsetPx = virtualScrollPx - renderedLine * cachedRowPx;
-      const maxShift = cachedRowPx;
-      const clamped = Math.max(-maxShift, Math.min(maxShift, offsetPx));
-      if (Math.abs(clamped) < 0.2) {
-        cachedScreenEl.style.transform = '';
+    // Align subpixel remainder smoothly with browser-native viewport.scrollTop
+    const applyNativeSubpixelOffset = () => {
+      if (!viewportEl || !screenEl || !isNativeScrollingRef.current) return;
+      const buf = term.buffer?.active;
+      if (!buf || buf.type === 'alternate' || buf.baseY <= 0) {
+        screenEl.style.transform = '';
+        return;
+      }
+      const maxTop = viewportEl.scrollHeight - viewportEl.clientHeight;
+      if (maxTop <= 0) {
+        screenEl.style.transform = '';
+        return;
+      }
+      const effectiveRowPx = maxTop / buf.baseY;
+      const remainderPx = viewportEl.scrollTop - renderedLine * effectiveRowPx;
+      // Only shift subpixel remainder within [-rowPx/2, +rowPx/2] so there is zero jump
+      const limit = effectiveRowPx * 0.55;
+      const clamped = Math.max(-limit, Math.min(limit, remainderPx));
+      if (Math.abs(clamped) < 0.25) {
+        screenEl.style.transform = '';
       } else {
-        cachedScreenEl.style.transform = `translate3d(0, ${(-clamped).toFixed(2)}px, 0)`;
+        screenEl.style.transform = `translate3d(0, ${(-clamped).toFixed(2)}px, 0)`;
       }
     };
 
-    const syncVirtualScroll = (nextPx: number): boolean => {
-      const buf = term.buffer?.active;
-      if (!buf || buf.type === 'alternate') return false;
-      const maxScrollPx = Math.max(0, buf.baseY * cachedRowPx);
-      const clampedPx = Math.max(0, Math.min(maxScrollPx, nextPx));
-      const moved = Math.abs(clampedPx - virtualScrollPx) >= 0.05;
-      virtualScrollPx = clampedPx;
-
-      if (maxScrollPx <= 0) {
-        clearSubpixelOffset();
-        return false;
-      }
-
-      if (!subpixelActive) {
-        subpixelActive = true;
-        if (cachedScreenEl) {
-          cachedScreenEl.style.willChange = 'transform';
-        }
-      }
-
-      // Centered rounding keeps subpixel shift within [-rowPx/2, +rowPx/2] and 100% continuous
-      const targetLine = Math.max(0, Math.min(buf.baseY, Math.round(virtualScrollPx / cachedRowPx)));
-      if (targetLine !== buf.viewportY) {
-        term.scrollToLine(targetLine);
-      }
-      applyVisualTransform();
-      syncJumpButton(term, false);
-      return moved;
-    };
-
-    const settleToNearestLine = () => {
-      stopAnimations();
-      const buf = term.buffer?.active;
-      if (!subpixelActive || !buf || buf.type === 'alternate') {
-        clearSubpixelOffset();
-        syncJumpButton(term, true);
-        return;
-      }
-      const targetLine = Math.max(0, Math.min(buf.baseY, Math.round(virtualScrollPx / cachedRowPx)));
-      const targetPx = targetLine * cachedRowPx;
-      const startPx = virtualScrollPx;
-      const diff = targetPx - startPx;
-      if (Math.abs(diff) < 0.5) {
-        virtualScrollPx = targetPx;
-        if (targetLine !== buf.viewportY) {
-          term.scrollToLine(targetLine);
-        }
-        clearSubpixelOffset();
-        syncJumpButton(term, true);
-        return;
-      }
-
-      const startTs = performance.now();
-      const durationMs = 75;
-      const tick = (ts: number) => {
-        const t = Math.min(1, (ts - startTs) / durationMs);
-        const eased = 1 - Math.pow(1 - t, 3);
-        virtualScrollPx = startPx + diff * eased;
-        applyVisualTransform();
-        if (t < 1) {
-          settleRaf = window.requestAnimationFrame(tick);
-        } else {
-          settleRaf = 0;
-          virtualScrollPx = targetPx;
-          if (targetLine !== term.buffer?.active?.viewportY) {
-            term.scrollToLine(targetLine);
+    const scheduleScrollIdleCleanup = () => {
+      clearScrollIdleTimer();
+      scrollIdleTimer = window.setTimeout(() => {
+        scrollIdleTimer = 0;
+        if (!touchDown) {
+          isNativeScrollingRef.current = false;
+          if (screenEl) {
+            screenEl.style.transform = '';
+            screenEl.style.willChange = '';
           }
-          clearSubpixelOffset();
           syncJumpButton(term, true);
         }
-      };
-      settleRaf = window.requestAnimationFrame(tick);
+      }, 160);
     };
 
     const scrollAlternateByPixels = (deltaPx: number): void => {
@@ -307,21 +276,21 @@ export function TerminalView({
 
     const renderDisposable = term.onRender(() => {
       renderedLine = term.buffer?.active?.viewportY ?? 0;
-      if (subpixelActive) {
-        applyVisualTransform();
+      if (isNativeScrollingRef.current) {
+        applyNativeSubpixelOffset();
       }
     });
 
     const scrollDisposable = term.onScroll(() => {
       if (!visibleRef.current) return;
-      if (!subpixelActive) {
+      if (!isNativeScrollingRef.current) {
         renderedLine = term.buffer?.active?.viewportY ?? 0;
       }
-      syncJumpButton(term, !isTouchScrollingRef.current);
+      syncJumpButton(term, !touchDown && !isNativeScrollingRef.current);
     });
 
     const dataDisposable = term.onData((data) => {
-      clearTouchScroll();
+      clearVisualOffset();
       followBottomRef.current = true;
       updateJumpButtonState(false);
       sendRawRef.current(data);
@@ -329,11 +298,11 @@ export function TerminalView({
 
     const unsub = subscribeTerminal((targetId, mode, data) => {
       if (targetId !== agentId) return;
-      const userScrolling = touchActive || momentumRaf !== 0 || settleRaf !== 0;
+      const userScrolling = touchDown || isNativeScrollingRef.current;
       const shouldFollow =
         mode === 'reset' || (!userScrolling && (!visibleRef.current || followBottomRef.current));
       if (mode === 'reset') {
-        clearTouchScroll();
+        clearVisualOffset();
         term.reset();
         renderedLine = 0;
         followBottomRef.current = true;
@@ -341,9 +310,8 @@ export function TerminalView({
       }
       if (data) {
         term.write(data, () => {
-          const activeScrolling = touchActive || momentumRaf !== 0 || settleRaf !== 0;
+          const activeScrolling = touchDown || isNativeScrollingRef.current;
           if (shouldFollow && !activeScrolling) {
-            clearSubpixelOffset();
             term.scrollToBottom();
             renderedLine = term.buffer?.active?.viewportY ?? 0;
           }
@@ -352,173 +320,146 @@ export function TerminalView({
           }
         });
       } else if (shouldFollow) {
-        clearSubpixelOffset();
         term.scrollToBottom();
         renderedLine = term.buffer?.active?.viewportY ?? 0;
       }
     });
 
-    const pushSample = (y: number, now: number) => {
-      recentSamples.push({ y, t: now });
-      while (recentSamples.length > 2 && now - recentSamples[0]!.t > 90) {
-        recentSamples.shift();
+    // Native browser compositor scroll listeners on .xterm-viewport:
+    // - Normal buffer: stopPropagation() ONLY (passive, NO preventDefault!) so xterm's JS handleTouchMove
+    //   never runs, letting Chrome/Safari drive genuine 120Hz native touch scrolling & momentum.
+    // - Alternate buffer (full-screen TUI): fall back to SGR wheel / arrow escape sequences.
+    const onViewportScroll = () => {
+      if (!visibleRef.current || !viewportEl) return;
+      const buf = term.buffer?.active;
+      if (!buf || buf.type === 'alternate') return;
+
+      const maxTop = Math.max(0, viewportEl.scrollHeight - viewportEl.clientHeight);
+      const nearBottom = maxTop <= 0 || viewportEl.scrollTop >= maxTop - cachedRowPx * 1.5;
+
+      if (touchDown || isNativeScrollingRef.current) {
+        if (!nearBottom) {
+          followBottomRef.current = false;
+        }
+        updateJumpButtonState(!nearBottom);
+        applyNativeSubpixelOffset();
+        scheduleScrollIdleCleanup();
+      } else {
+        followBottomRef.current = nearBottom;
+        updateJumpButtonState(!nearBottom);
       }
     };
 
-    const computeReleaseVelocity = (now: number): number => {
-      if (recentSamples.length < 2) return 0;
-      const last = recentSamples[recentSamples.length - 1]!;
-      // If finger paused on screen before lifting, do not launch phantom momentum
-      if (now - last.t > 65) return 0;
-      let first = recentSamples[0]!;
-      for (let i = recentSamples.length - 2; i >= 0; i -= 1) {
-        const sample = recentSamples[i]!;
-        first = sample;
-        if (last.t - sample.t >= 35) break;
-      }
-      const dt = last.t - first.t;
-      if (dt < 6) return 0;
-      const v = (first.y - last.y) / dt;
-      return Math.max(-6, Math.min(6, v));
-    };
+    const onViewportTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const t = e.touches[0]!;
+      tapStartX = t.clientX;
+      tapStartY = t.clientY;
+      tapMoved = false;
 
-    const onTouchStart = (e: TouchEvent) => {
-      if (e.touches.length !== 1) {
-        clearTouchScroll();
+      const isAlt = term.buffer?.active?.type === 'alternate';
+      if (isAlt) {
+        altTouchActive = true;
+        altLastY = t.clientY;
+        altPixelRemainder = 0;
+        e.stopPropagation();
         return;
       }
-      const t = e.touches[0]!;
-      const now = performance.now();
-      stopAnimations();
-      if (!subpixelActive || !cachedScreenEl) {
-        refreshCachedMetrics();
-      }
-      touchActive = true;
-      isTouchScrollingRef.current = true;
-      hasDragged = false;
-      startX = t.clientX;
-      startY = t.clientY;
-      lastY = t.clientY;
-      altPixelRemainder = 0;
-      recentSamples.length = 0;
-      pushSample(t.clientY, now);
 
-      // Preserve current subpixel position when catching mid-momentum to avoid jumps
-      if (!subpixelActive) {
-        const curLine = term.buffer?.active?.viewportY ?? 0;
-        renderedLine = curLine;
-        virtualScrollPx = curLine * cachedRowPx;
+      // Normal buffer: block xterm's non-passive JS touch handler, let browser handle native scroll
+      e.stopPropagation();
+      touchDown = true;
+      isNativeScrollingRef.current = true;
+      clearScrollIdleTimer();
+      if (screenEl) {
+        screenEl.style.willChange = 'transform';
       }
     };
 
-    const onTouchMove = (e: TouchEvent) => {
-      if (!touchActive || e.touches.length !== 1) return;
+    const onViewportTouchMovePassive = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
       const t = e.touches[0]!;
-      const now = performance.now();
-      const dy = t.clientY - lastY;
-      lastY = t.clientY;
-      pushSample(t.clientY, now);
-
-      // Capture-phase stopPropagation blocks xterm's built-in handleTouchMove from double-scrolling
-      e.stopPropagation();
-
-      if (!hasDragged) {
-        const totalDy = Math.abs(t.clientY - startY);
-        const totalDx = Math.abs(t.clientX - startX);
-        if (totalDy < 2 && totalDx < 2) {
-          return;
-        }
-        hasDragged = true;
+      if (!tapMoved && (Math.abs(t.clientX - tapStartX) > 6 || Math.abs(t.clientY - tapStartY) > 6)) {
+        tapMoved = true;
       }
+      // Normal buffer: stop propagation so xterm's JS handleTouchMove doesn't fight native scroll.
+      // 100% passive — browser compositor owns the 120Hz scroll & inertia!
+      e.stopPropagation();
+      if (tapMoved && viewportEl) {
+        const maxTop = Math.max(0, viewportEl.scrollHeight - viewportEl.clientHeight);
+        if (maxTop > 0 && viewportEl.scrollTop < maxTop - cachedRowPx) {
+          followBottomRef.current = false;
+        }
+      }
+    };
 
+    const onViewportTouchMoveAlternate = (e: TouchEvent) => {
+      if (!altTouchActive || e.touches.length !== 1) return;
+      const t = e.touches[0]!;
+      if (!tapMoved && (Math.abs(t.clientX - tapStartX) > 6 || Math.abs(t.clientY - tapStartY) > 6)) {
+        tapMoved = true;
+      }
+      const dy = t.clientY - altLastY;
+      altLastY = t.clientY;
+      e.stopPropagation();
       if (e.cancelable) {
         e.preventDefault();
       }
-
-      // True 1:1 finger tracking for natural mobile feel (no artificial jump vs momentum)
-      const scrollDeltaPx = -dy;
-      if (scrollDeltaPx < 0) {
-        followBottomRef.current = false;
-      }
-
-      if (term.buffer?.active?.type === 'alternate') {
-        scrollAlternateByPixels(scrollDeltaPx);
-      } else {
-        syncVirtualScroll(virtualScrollPx + scrollDeltaPx);
-      }
+      scrollAlternateByPixels(-dy);
     };
 
-    const onTouchEnd = () => {
-      if (!touchActive) return;
-      touchActive = false;
-
-      if (!hasDragged) {
-        isTouchScrollingRef.current = false;
-        return;
-      }
-
-      const now = performance.now();
+    let boundAltTouchMove = false;
+    const syncViewportTouchMoveMode = () => {
+      if (!viewportEl) return;
       const isAlt = term.buffer?.active?.type === 'alternate';
-      let v = computeReleaseVelocity(now);
-
-      if (Math.abs(v) < 0.08) {
-        if (isAlt) {
-          isTouchScrollingRef.current = false;
-        } else {
-          settleToNearestLine();
-        }
-        return;
+      if (isAlt && !boundAltTouchMove) {
+        viewportEl.removeEventListener('touchmove', onViewportTouchMovePassive);
+        viewportEl.addEventListener('touchmove', onViewportTouchMoveAlternate, { passive: false });
+        boundAltTouchMove = true;
+      } else if (!isAlt && boundAltTouchMove) {
+        viewportEl.removeEventListener('touchmove', onViewportTouchMoveAlternate);
+        viewportEl.addEventListener('touchmove', onViewportTouchMovePassive, { passive: true });
+        boundAltTouchMove = false;
       }
-
-      let prevTs = now;
-      // Exponential deceleration matching native mobile scroll physics
-      const decayTauMs = isAlt ? 140 : 340;
-
-      const step = (ts: number) => {
-        const dt = Math.min(40, Math.max(1, ts - prevTs));
-        prevTs = ts;
-        v *= Math.exp(-dt / decayTauMs);
-
-        if (Math.abs(v) < 0.035) {
-          momentumRaf = 0;
-          if (isAlt) {
-            isTouchScrollingRef.current = false;
-          } else {
-            settleToNearestLine();
-          }
-          return;
-        }
-
-        const deltaPx = v * dt;
-        if (isAlt) {
-          scrollAlternateByPixels(deltaPx);
-        } else {
-          const moved = syncVirtualScroll(virtualScrollPx + deltaPx);
-          if (!moved) {
-            momentumRaf = 0;
-            clearSubpixelOffset();
-            syncJumpButton(term, true);
-            return;
-          }
-        }
-        momentumRaf = window.requestAnimationFrame(step);
-      };
-
-      momentumRaf = window.requestAnimationFrame(step);
     };
 
-    // Capture phase ensures our single touch handler runs BEFORE xterm's internal bubble listener
-    el.addEventListener('touchstart', onTouchStart, { capture: true, passive: true });
-    el.addEventListener('touchmove', onTouchMove, { capture: true, passive: false });
-    el.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
-    el.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
+    const bufferChangeDisposable = term.buffer.onBufferChange(() => {
+      syncViewportTouchMoveMode();
+      syncJumpButton(term, !touchDown && !isNativeScrollingRef.current);
+    });
+
+    const onViewportTouchEnd = () => {
+      if (altTouchActive) {
+        altTouchActive = false;
+        return;
+      }
+      if (!touchDown) return;
+      touchDown = false;
+      scheduleScrollIdleCleanup();
+    };
+
+    const onViewportClick = () => {
+      if (!tapMoved && isCoarsePointerDevice()) {
+        term.focus();
+      }
+    };
+
+    if (viewportEl) {
+      viewportEl.addEventListener('scroll', onViewportScroll, { passive: true });
+      viewportEl.addEventListener('touchstart', onViewportTouchStart, { passive: true });
+      viewportEl.addEventListener('touchmove', onViewportTouchMovePassive, { passive: true });
+      viewportEl.addEventListener('touchend', onViewportTouchEnd, { passive: true });
+      viewportEl.addEventListener('touchcancel', onViewportTouchEnd, { passive: true });
+      viewportEl.addEventListener('click', onViewportClick, { passive: true });
+      syncViewportTouchMoveMode();
+    }
 
     const observer = new ResizeObserver(() => {
       if (!visibleRef.current) return;
       try {
-        clearTouchScroll();
+        clearVisualOffset();
         fitAddon.fit();
-        refreshCachedMetrics();
+        cachedRowPx = getTerminalRowHeightPx(term, el);
         resizeRef.current(term.cols, term.rows);
         if (followBottomRef.current) {
           term.scrollToBottom();
@@ -535,16 +476,27 @@ export function TerminalView({
     fitRef.current = fitAddon;
 
     return () => {
-      clearTouchScroll();
-      el.removeEventListener('touchstart', onTouchStart, true);
-      el.removeEventListener('touchmove', onTouchMove, true);
-      el.removeEventListener('touchend', onTouchEnd, true);
-      el.removeEventListener('touchcancel', onTouchEnd, true);
+      clearVisualOffset();
+      if (viewportEl) {
+        viewportEl.removeEventListener('scroll', onViewportScroll);
+        viewportEl.removeEventListener('touchstart', onViewportTouchStart);
+        viewportEl.removeEventListener('touchmove', onViewportTouchMovePassive);
+        viewportEl.removeEventListener('touchmove', onViewportTouchMoveAlternate);
+        viewportEl.removeEventListener('touchend', onViewportTouchEnd);
+        viewportEl.removeEventListener('touchcancel', onViewportTouchEnd);
+        viewportEl.removeEventListener('click', onViewportClick);
+      }
       observer.disconnect();
       unsub();
+      bufferChangeDisposable.dispose();
       renderDisposable.dispose();
       scrollDisposable.dispose();
       dataDisposable.dispose();
+      try {
+        webglAddon?.dispose();
+      } catch {
+        // Ignore webgl dispose error
+      }
       term.dispose();
       termRef.current = null;
       fitRef.current = null;
@@ -553,7 +505,7 @@ export function TerminalView({
 
   useEffect(() => {
     if (!visible || !fitRef.current || !termRef.current) return;
-    clearTouchScrollRef.current();
+    clearVisualOffsetRef.current();
     followBottomRef.current = true;
     updateJumpButtonState(false);
     let rafId = 0;
@@ -561,10 +513,11 @@ export function TerminalView({
       const term = termRef.current;
       if (!term || !visibleRef.current) return;
       try {
-        clearTouchScrollRef.current();
+        clearVisualOffsetRef.current();
         fitRef.current?.fit();
         resizeRef.current(term.cols, term.rows);
         term.scrollToBottom();
+        term.refresh(0, term.rows - 1);
         syncJumpButton(term, true);
       } catch {
         // Ignore fit failure
@@ -593,11 +546,11 @@ export function TerminalView({
   return (
     <div
       data-testid="xterm-container"
-      className={`relative flex-1 min-h-0 mx-4 my-3 rounded-xl border border-[#1f293d] bg-[#080a0f] overflow-hidden overscroll-none ${
+      className={`relative flex-1 min-h-0 mx-4 my-3 rounded-xl border border-[#1f293d] bg-[#080a0f] overflow-hidden overscroll-contain ${
         visible ? 'flex flex-col' : 'hidden'
       }`}
     >
-      <div ref={containerRef} className="w-full h-full touch-none overscroll-none overflow-hidden" />
+      <div ref={containerRef} className="w-full h-full overscroll-contain overflow-hidden" />
       {showJumpBottom && (
         <button
           type="button"

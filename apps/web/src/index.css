@@ -57,17 +57,31 @@ body,
 .xterm {
   height: 100%;
   padding: 6px;
-  overscroll-behavior: none;
-  touch-action: none;
+  background-color: #080a0f;
+  overscroll-behavior: contain;
 }
 
 .xterm-viewport {
-  overscroll-behavior: none;
+  overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
-.xterm-screen {
-  touch-action: none;
+/* On mobile/touch devices, place .xterm-viewport transparently over .xterm-screen
+   so the browser's C++ compositor thread drives genuine 60/120Hz native touch scrolling & inertia */
+@media (pointer: coarse) {
+  .xterm .xterm-viewport {
+    z-index: 4;
+    background-color: transparent !important;
+    overflow-y: auto !important;
+    touch-action: pan-y;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .xterm .xterm-screen {
+    pointer-events: none;
+    touch-action: pan-y;
+  }
 }
 
 /* Firefly breathing glow for live / unread activity */
