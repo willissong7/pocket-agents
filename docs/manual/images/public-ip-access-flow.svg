@@ -1,0 +1,162 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1120" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#080c14"/>
+      <stop offset="100%" stop-color="#0d1321"/>
+    </linearGradient>
+    <linearGradient id="card-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141d2e"/>
+      <stop offset="100%" stop-color="#0f1523"/>
+    </linearGradient>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <style>
+    .font-sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+    .font-mono { font-family: "SF Mono", Menlo, Consolas, monospace; }
+  </style>
+
+  <rect width="1120" height="620" rx="20" fill="url(#bg-grad)"/>
+  <rect x="1" y="1" width="1118" height="618" rx="19" stroke="#1f2c43" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="font-sans" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="1.2">POCKET AGENT · MODE 02 ARCHITECTURE</text>
+  <text x="36" y="72" class="font-sans" fill="#f8fafc" font-size="22" font-weight="700">自有公网 IP / 域名网关接入链路（TLS 终结 + 反代回源）</text>
+  <text x="36" y="96" class="font-sans" fill="#94a3b8" font-size="13">禁止将 3100 端口直接暴露公网；须在外层反代（Caddy / Nginx）终结 HTTPS/WSS 并透传真实客户端 IP</text>
+
+  <rect x="804" y="34" width="284" height="32" rx="16" fill="#0c263a" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="946" y="54" text-anchor="middle" class="font-mono" fill="#7dd3fc" font-size="11.5" font-weight="600">--public https://pa.example.com:28443</text>
+
+  <!-- Col 1: Mobile 4G/5G -->
+  <rect x="32" y="124" width="222" height="356" rx="16" fill="url(#card-grad)" stroke="#24324b" stroke-width="1.5"/>
+  <rect x="46" y="140" width="88" height="22" rx="11" fill="#0c263a" stroke="#38bdf8" stroke-opacity="0.4"/>
+  <text x="90" y="155" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11" font-weight="700">外网移动端</text>
+  <text x="46" y="186" class="font-sans" fill="#f8fafc" font-size="15.5" font-weight="700">手机 4G/5G PWA</text>
+  <text x="46" y="206" class="font-mono" fill="#94a3b8" font-size="11">TLS 1.3 + WSS</text>
+
+  <rect x="46" y="226" width="194" height="80" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="58" y="248" class="font-sans" fill="#e2e8f0" font-size="12.5" font-weight="600">WebCrypto 硬核签名</text>
+  <text x="58" y="267" class="font-sans" fill="#94a3b8" font-size="11">HTTPS 环境下启用原生</text>
+  <text x="58" y="283" class="font-sans" fill="#94a3b8" font-size="11">不可导出 ECDSA P-256</text>
+  <text x="58" y="298" class="font-mono" fill="#64748b" font-size="10">IndexedDB 存储句柄</text>
+
+  <rect x="46" y="318" width="194" height="72" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="58" y="340" class="font-sans" fill="#e2e8f0" font-size="12.5" font-weight="600">双二维码兼容访问</text>
+  <text x="58" y="359" class="font-sans" fill="#94a3b8" font-size="11">扫「网关公网」二维码接入</text>
+  <text x="58" y="375" class="font-mono" fill="#7dd3fc" font-size="10.5">#pair=&lt;code&gt;&amp;mode=public</text>
+
+  <rect x="46" y="402" width="194" height="62" rx="10" fill="#091d19" stroke="#10b981" stroke-opacity="0.35"/>
+  <text x="58" y="423" class="font-sans" fill="#6ee7b7" font-size="12" font-weight="700">支持任意子路径挂载</text>
+  <text x="58" y="441" class="font-sans" fill="#a7f3d0" font-size="11">可挂载于 /pocket-agent/</text>
+  <text x="58" y="456" class="font-sans" fill="#a7f3d0" font-size="11">独立站点与多业务复用均可</text>
+
+  <!-- Col 2: DDNS + Router -->
+  <rect x="296" y="124" width="218" height="356" rx="16" fill="url(#card-grad)" stroke="#24324b" stroke-width="1.5"/>
+  <rect x="310" y="140" width="96" height="22" rx="11" fill="#231c0b" stroke="#fbbf24" stroke-opacity="0.4"/>
+  <text x="358" y="155" text-anchor="middle" class="font-sans" fill="#fcd34d" font-size="11" font-weight="700">公网边界层</text>
+  <text x="310" y="186" class="font-sans" fill="#f8fafc" font-size="15.5" font-weight="700">DDNS 与路由器</text>
+  <text x="310" y="206" class="font-mono" fill="#94a3b8" font-size="11">IPv4 NAT / IPv6 防火墙</text>
+
+  <rect x="310" y="226" width="190" height="74" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="322" y="248" class="font-sans" fill="#e2e8f0" font-size="12.5" font-weight="600">DDNS 动态解析</text>
+  <text x="322" y="267" class="font-sans" fill="#94a3b8" font-size="11">ddns-go / 路由器定时</text>
+  <text x="322" y="283" class="font-sans" fill="#94a3b8" font-size="11">更新 A / AAAA 记录到域名</text>
+
+  <rect x="310" y="312" width="190" height="78" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="322" y="334" class="font-sans" fill="#fbbf24" font-size="12.5" font-weight="700">高位端口映射 / 放行</text>
+  <text x="322" y="353" class="font-mono" fill="#cbd5e1" font-size="10.5">:28443 -&gt; 宿主机 :28443</text>
+  <text x="322" y="370" class="font-sans" fill="#94a3b8" font-size="11">避开家宽 80/443 封锁</text>
+  <text x="322" y="384" class="font-sans" fill="#94a3b8" font-size="10.5">云主机可直接使用 :443</text>
+
+  <rect x="310" y="402" width="190" height="62" rx="10" fill="#260f16" stroke="#fb7185" stroke-opacity="0.45"/>
+  <text x="322" y="423" class="font-sans" fill="#fda4af" font-size="12" font-weight="700">安全底线：禁映 :3100</text>
+  <text x="322" y="441" class="font-sans" fill="#fecdd3" font-size="11">禁止在路由器将 3100</text>
+  <text x="322" y="456" class="font-sans" fill="#fecdd3" font-size="11">HTTP 明文端口裸露公网</text>
+
+  <!-- Col 3: Reverse Proxy (Caddy / Nginx) -->
+  <rect x="556" y="124" width="246" height="356" rx="16" fill="url(#card-grad)" stroke="#38bdf8" stroke-opacity="0.5" stroke-width="1.5"/>
+  <rect x="570" y="140" width="112" height="22" rx="11" fill="#0c263a" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="626" y="155" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11" font-weight="700">HTTPS 网关层</text>
+  <text x="570" y="186" class="font-sans" fill="#f8fafc" font-size="15.5" font-weight="700">Caddy / Nginx 反代</text>
+  <text x="570" y="206" class="font-mono" fill="#38bdf8" font-size="11">TLS 终结 · 转发 127.0.0.1:3100</text>
+
+  <rect x="570" y="226" width="218" height="72" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="582" y="248" class="font-sans" fill="#34d399" font-size="12.5" font-weight="700">ACME 自动化绿锁证书</text>
+  <text x="582" y="267" class="font-sans" fill="#94a3b8" font-size="11">家宽使用 DNS-01 自动续期</text>
+  <text x="582" y="283" class="font-sans" fill="#94a3b8" font-size="11">云主机可直接 HTTP-01/DNS-01</text>
+
+  <rect x="570" y="310" width="218" height="76" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="582" y="332" class="font-sans" fill="#e2e8f0" font-size="12.5" font-weight="600">WebSocket 长连接透传</text>
+  <text x="582" y="351" class="font-mono" fill="#cbd5e1" font-size="10.5">Upgrade / Connection</text>
+  <text x="582" y="368" class="font-sans" fill="#94a3b8" font-size="11">proxy_buffering off + 超时3600s</text>
+
+  <rect x="570" y="398" width="218" height="66" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="582" y="420" class="font-sans" fill="#fbbf24" font-size="12.5" font-weight="700">真实客户端 IP 覆写</text>
+  <text x="582" y="438" class="font-mono" fill="#cbd5e1" font-size="10.5">X-Real-IP / X-Forwarded-For</text>
+  <text x="582" y="454" class="font-sans" fill="#94a3b8" font-size="11">防止伪造请求头绕过防爆破</text>
+
+  <!-- Col 4: Pocket Agent Host -->
+  <rect x="844" y="124" width="244" height="356" rx="16" fill="url(#card-grad)" stroke="#10b981" stroke-opacity="0.45" stroke-width="1.5"/>
+  <rect x="858" y="140" width="114" height="22" rx="11" fill="#092920" stroke="#10b981" stroke-opacity="0.4"/>
+  <text x="915" y="155" text-anchor="middle" class="font-sans" fill="#6ee7b7" font-size="11" font-weight="700">宿主机核心服务</text>
+  <text x="858" y="186" class="font-sans" fill="#f8fafc" font-size="15.5" font-weight="700">Pocket Agent (:3100)</text>
+  <text x="858" y="206" class="font-mono" fill="#6ee7b7" font-size="11">TRUST_PROXY=true</text>
+
+  <rect x="858" y="226" width="216" height="74" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="870" y="248" class="font-sans" fill="#e2e8f0" font-size="12.5" font-weight="600">动态 Origin 与子路径</text>
+  <text x="870" y="267" class="font-sans" fill="#94a3b8" font-size="11">自动将 --public 域名注入</text>
+  <text x="870" y="283" class="font-sans" fill="#94a3b8" font-size="11">CORS / WS 白名单与 &lt;base&gt;</text>
+
+  <rect x="858" y="312" width="216" height="74" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="870" y="334" class="font-sans" fill="#e2e8f0" font-size="12.5" font-weight="600">零信任校验与限流</text>
+  <text x="870" y="353" class="font-sans" fill="#94a3b8" font-size="11">基于透传公网 IP 执行 5次/15m</text>
+  <text x="870" y="369" class="font-sans" fill="#94a3b8" font-size="11">爆破封禁并写入审计日志</text>
+
+  <rect x="858" y="398" width="216" height="66" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="870" y="420" class="font-sans" fill="#38bdf8" font-size="12.5" font-weight="700">本机 CLI Agents &amp; 文件</text>
+  <text x="870" y="439" class="font-sans" fill="#94a3b8" font-size="11">PTY 控制 · 会话同步 · 只读查看</text>
+  <text x="870" y="454" class="font-sans" fill="#64748b" font-size="10.5">Socket 25s ping / 20s timeout</text>
+
+  <!-- Connector Arrows -->
+  <path d="M 256 286 L 292 286" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <path d="M 292 308 L 256 308" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <text x="274" y="276" text-anchor="middle" class="font-mono" fill="#7dd3fc" font-size="10">TLS</text>
+
+  <path d="M 516 286 L 552 286" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <path d="M 552 308 L 516 308" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <text x="534" y="276" text-anchor="middle" class="font-mono" fill="#fcd34d" font-size="10">NAT</text>
+
+  <path d="M 804 286 L 840 286" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <path d="M 840 308 L 804 308" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <text x="822" y="276" text-anchor="middle" class="font-mono" fill="#7dd3fc" font-size="10">WS</text>
+
+  <!-- Bottom Sequence Strip -->
+  <rect x="32" y="502" width="1056" height="90" rx="14" fill="#0b101b" stroke="#1e2a40"/>
+  <text x="52" y="527" class="font-sans" fill="#e2e8f0" font-size="13" font-weight="700">端到端部署与访问链路（局域网 &amp; 外网双栈并行）</text>
+
+  <rect x="52" y="542" width="242" height="36" rx="8" fill="#131c2e" stroke="#263550"/>
+  <text x="173" y="564" text-anchor="middle" class="font-sans" fill="#cbd5e1" font-size="11.5">1. DDNS 绑定域名 · 路由器映射高位端口</text>
+
+  <path d="M 298 560 L 316 560" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+
+  <rect x="320" y="542" width="242" height="36" rx="8" fill="#131c2e" stroke="#263550"/>
+  <text x="441" y="564" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11.5">2. Caddy/Nginx 终结 TLS · 反代 :3100</text>
+
+  <path d="M 566 560 L 584 560" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+
+  <rect x="588" y="542" width="242" height="36" rx="8" fill="#131c2e" stroke="#263550"/>
+  <text x="709" y="564" text-anchor="middle" class="font-sans" fill="#fcd34d" font-size="11.5">3. pagt start -d --public &lt;URL&gt; 启动</text>
+
+  <path d="M 834 560 L 852 560" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-emerald)"/>
+
+  <rect x="856" y="542" width="214" height="36" rx="8" fill="#0d2620" stroke="#10b981" stroke-opacity="0.45"/>
+  <text x="963" y="564" text-anchor="middle" class="font-sans" fill="#6ee7b7" font-size="11.5">4. pagt pair 扫公网二维码接入</text>
+</svg>

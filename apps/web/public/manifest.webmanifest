@@ -1,0 +1,17 @@
+{
+  "name": "Pocket Agent",
+  "short_name": "PocketAgent",
+  "description": "个人自托管本地 AI Agent 移动端监控与远程控制台",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

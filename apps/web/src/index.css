@@ -1,0 +1,309 @@
+@import "tailwindcss";
+@import "@xterm/xterm/css/xterm.css";
+
+:root {
+  --bg-outer: #06080d;
+  --bg-canvas: #0b0e14;
+  --bg-surface: #121722;
+  --bg-elevated: #182030;
+  --bg-terminal: #080a0f;
+  --border-subtle: #1f293d;
+  --border-strong: #2d3b55;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --accent: #38bdf8;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+  --emerald: #10b981;
+  --emerald-soft: rgba(16, 185, 129, 0.14);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.14);
+  --rose: #f43f5e;
+  --rose-soft: rgba(244, 63, 94, 0.14);
+  --indigo: #a78bfa;
+  --indigo-soft: rgba(167, 139, 250, 0.14);
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: var(--font-sans);
+  background: var(--bg-outer);
+  color: var(--text-primary);
+}
+
+.font-mono-code {
+  font-family: var(--font-mono);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.xterm {
+  height: 100%;
+  padding: 6px;
+}
+
+/* Firefly breathing glow for live / unread activity */
+@keyframes firefly-cyan {
+  0%, 100% {
+    border-color: rgba(56, 189, 248, 0.32);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.08), inset 0 0 8px rgba(56, 189, 248, 0.04);
+  }
+  50% {
+    border-color: rgba(56, 189, 248, 0.92);
+    box-shadow: 0 0 14px 1px rgba(56, 189, 248, 0.34), inset 0 0 12px rgba(56, 189, 248, 0.14);
+  }
+}
+
+@keyframes firefly-amber {
+  0%, 100% {
+    border-color: rgba(245, 158, 11, 0.36);
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.1), inset 0 0 8px rgba(245, 158, 11, 0.05);
+  }
+  50% {
+    border-color: rgba(245, 158, 11, 0.95);
+    box-shadow: 0 0 15px 1px rgba(245, 158, 11, 0.36), inset 0 0 12px rgba(245, 158, 11, 0.16);
+  }
+}
+
+.firefly-cyan {
+  animation: firefly-cyan 2.6s ease-in-out infinite;
+}
+
+.firefly-amber {
+  animation: firefly-amber 2.2s ease-in-out infinite;
+}
+
+/* Reading Marquee (Option 1: Fade-Reset + Edge Feathering) */
+.snippet-marquee {
+  position: relative;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.snippet-marquee.is-overflow::before,
+.snippet-marquee.is-overflow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.snippet-marquee.is-overflow::before {
+  left: 0;
+  background: linear-gradient(to right, #0b0e14 15%, transparent);
+}
+
+.snippet-marquee.is-overflow::after {
+  right: 0;
+  background: linear-gradient(to left, #0b0e14 15%, transparent);
+}
+
+.snippet-marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform, opacity;
+}
+
+.snippet-marquee.is-overflow .snippet-marquee-track {
+  animation: reading-marquee var(--marquee-dur, 7.5s) linear infinite;
+}
+
+.snippet-marquee.is-paused .snippet-marquee-track {
+  animation-play-state: paused;
+}
+
+@keyframes reading-marquee {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  4.5% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  18% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  80% {
+    transform: translateX(var(--marquee-shift, 0px));
+    opacity: 1;
+  }
+  93% {
+    transform: translateX(var(--marquee-shift, 0px));
+    opacity: 1;
+  }
+  97.5% {
+    transform: translateX(var(--marquee-shift, 0px));
+    opacity: 0;
+  }
+  97.6% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+}
+
+@keyframes grain-catch-pulse {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.06); box-shadow: 0 0 18px rgba(56, 189, 248, 0.55); }
+  100% { transform: scale(1); }
+}
+
+.grain-catch {
+  animation: grain-catch-pulse 0.34s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .firefly-cyan {
+    animation: none;
+    border-color: rgba(56, 189, 248, 0.8);
+  }
+  .firefly-amber {
+    animation: none;
+    border-color: rgba(245, 158, 11, 0.85);
+  }
+  .grain-catch {
+    animation: none;
+  }
+}
+
+/* ==================== Rich Markdown (Mermaid + Highlight + KaTeX + Safe HTML) ==================== */
+.mermaid-stage svg {
+  display: block;
+  margin: 0 auto;
+  max-width: none;
+  height: auto;
+  text-rendering: geometricPrecision;
+  shape-rendering: geometricPrecision;
+}
+
+.md-kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid #334155;
+  border-bottom-width: 2px;
+  background: #1e293b;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.md-details {
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background: #0d1320;
+  padding: 8px 10px;
+  font-size: 12px;
+}
+
+.md-details summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #7dd3fc;
+}
+
+.md-details[open] summary {
+  margin-bottom: 6px;
+}
+
+.md-task-checkbox {
+  margin-top: 3px;
+  width: 14px;
+  height: 14px;
+  accent-color: #10b981;
+  border-radius: 4px;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.md-prose .katex-display {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid #222e46;
+  background: #0b101b;
+  overflow-x: auto;
+  overflow-y: hidden;
+  color: #f8fafc;
+}
+
+.md-prose .katex {
+  color: #e0f2fe;
+  font-size: 1.02em;
+}
+
+/* GitHub Dark Syntax Highlighting Tokens */
+.hljs {
+  color: #e6edf3;
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: #8b949e;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-type,
+.hljs-operator {
+  color: #ff7b72;
+}
+.hljs-title,
+.hljs-title\.function_,
+.hljs-title\.class_,
+.hljs-section {
+  color: #d2a8ff;
+}
+.hljs-string,
+.hljs-regexp,
+.hljs-addition,
+.hljs-meta .hljs-string {
+  color: #a5d6ff;
+}
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag .hljs-attr,
+.hljs-attr,
+.hljs-attribute {
+  color: #79c0ff;
+}
+.hljs-built_in,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-params {
+  color: #ffa657;
+}
+.hljs-deletion {
+  color: #ffa198;
+  background: rgba(248, 81, 73, 0.14);
+}
+.hljs-addition {
+  background: rgba(46, 160, 67, 0.14);
+}

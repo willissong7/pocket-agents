@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.vite/
+*.local
+.env
+.env.*
+!.env.example
+apps/server/data/
+*.log
+.DS_Store
+coverage/
+*.tgz
+*.tsbuildinfo
+.gemini/
+.ki-marktree/

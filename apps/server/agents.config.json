@@ -1,0 +1,52 @@
+{
+  "agents": [
+    {
+      "id": "sandbox",
+      "name": "Codex Sandbox (演示)",
+      "command": "node",
+      "args": ["./scripts/sandbox-agent.mjs"],
+      "cwd": ".",
+      "adapterType": "pty"
+    },
+    {
+      "id": "codex",
+      "name": "Codex CLI",
+      "command": "codex",
+      "args": [],
+      "cwd": "~",
+      "adapterType": "pty"
+    },
+    {
+      "id": "claude",
+      "name": "Claude Code",
+      "command": "claude",
+      "args": [],
+      "cwd": "~",
+      "adapterType": "pty"
+    },
+    {
+      "id": "agy",
+      "name": "AGY CLI",
+      "command": "agy",
+      "args": [],
+      "cwd": "~",
+      "adapterType": "pty"
+    },
+    {
+      "id": "opencode",
+      "name": "OpenCode",
+      "command": "opencode",
+      "args": [],
+      "cwd": "~",
+      "adapterType": "pty"
+    },
+    {
+      "id": "pi",
+      "name": "Pi Agent",
+      "command": "pi",
+      "args": [],
+      "cwd": "~",
+      "adapterType": "pty"
+    }
+  ]
+}

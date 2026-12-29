@@ -1,0 +1,34 @@
+{
+  "name": "pocket-agent-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @pocket-agent/server --filter @pocket-agent/web dev",
+    "start": "NODE_ENV=production LAN_LISTEN=true TRUST_PROXY=true HOST=${HOST:-0.0.0.0} PORT=${PORT:-3100} pnpm --filter @pocket-agent/server start",
+    "dev:lan": "pnpm build && NODE_ENV=development DEV_LAN_MODE=true HOST=${HOST:-0.0.0.0} PORT=${PORT:-3100} pnpm --filter @pocket-agent/server dev:lan",
+    "start:lan": "pnpm start",
+    "dev:server": "pnpm --filter @pocket-agent/server dev",
+    "dev:web": "pnpm --filter @pocket-agent/web dev",
+    "build": "pnpm --filter @pocket-agent/shared build && pnpm --filter @pocket-agent/server build && pnpm --filter @pocket-agent/web build && pnpm --filter pocket-agents build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm --filter @pocket-agent/shared test && pnpm --filter @pocket-agent/server test && pnpm --filter @pocket-agent/web test",
+    "auth:pair": "LAN_LISTEN=true PORT=${PORT:-3100} pnpm --filter @pocket-agent/server auth:pair",
+    "auth:list": "pnpm --filter @pocket-agent/server auth:list",
+    "auth:revoke": "pnpm --filter @pocket-agent/server auth:revoke",
+    "auth:panic": "pnpm --filter @pocket-agent/server auth:panic",
+    "postinstall": "node -e \"const fs=require('fs'),path=require('path');try{const dir=path.join(process.cwd(),'node_modules/.pnpm');if(fs.existsSync(dir)){for(const e of fs.readdirSync(dir)){if(e.startsWith('node-pty@')){const pb=path.join(dir,e,'node_modules/node-pty/prebuilds');if(fs.existsSync(pb)){for(const arch of fs.readdirSync(pb)){const h=path.join(pb,arch,'spawn-helper');if(fs.existsSync(h))fs.chmodSync(h,0o755);}}}}}}catch{}\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.21.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.4",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  }
+}

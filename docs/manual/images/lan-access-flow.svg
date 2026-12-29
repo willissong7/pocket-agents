@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 620" width="1120" height="620" fill="none">
+  <defs>
+    <linearGradient id="bg-grad" x1="0" y1="0" x2="1120" y2="620" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#080c14"/>
+      <stop offset="100%" stop-color="#0d1321"/>
+    </linearGradient>
+    <linearGradient id="card-grad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#141d2e"/>
+      <stop offset="100%" stop-color="#0f1523"/>
+    </linearGradient>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrow-emerald" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#fbbf24"/>
+    </marker>
+    <marker id="arrow-violet" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" fill="#a78bfa"/>
+    </marker>
+  </defs>
+
+  <style>
+    .font-sans { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; }
+    .font-mono { font-family: "SF Mono", Menlo, Consolas, monospace; }
+  </style>
+
+  <!-- Canvas Background -->
+  <rect width="1120" height="620" rx="20" fill="url(#bg-grad)"/>
+  <rect x="1" y="1" width="1118" height="618" rx="19" stroke="#1f2c43" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="36" y="42" class="font-sans" fill="#38bdf8" font-size="12" font-weight="700" letter-spacing="1.2">POCKET AGENT · MODE 01 ARCHITECTURE</text>
+  <text x="36" y="72" class="font-sans" fill="#f8fafc" font-size="22" font-weight="700">局域网直连架构与零信任交互链路</text>
+  <text x="36" y="96" class="font-sans" fill="#94a3b8" font-size="13">同一 Wi-Fi / 局域网 / 内网组网下直连宿主机 3100 端口，零公网暴露、毫秒级延迟与双向 ECDSA P-256 鉴权</text>
+
+  <rect x="860" y="34" width="224" height="32" rx="16" fill="#0f2338" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="972" y="54" text-anchor="middle" class="font-mono" fill="#7dd3fc" font-size="12" font-weight="600">HTTP + WS : 0.0.0.0:3100</text>
+
+  <!-- Zone 1: Mobile PWA -->
+  <rect x="36" y="124" width="276" height="356" rx="16" fill="url(#card-grad)" stroke="#24324b" stroke-width="1.5"/>
+  <rect x="52" y="140" width="94" height="22" rx="11" fill="#0c263a" stroke="#38bdf8" stroke-opacity="0.4"/>
+  <text x="99" y="155" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11" font-weight="700">移动端 · 局域网</text>
+  <text x="52" y="186" class="font-sans" fill="#f8fafc" font-size="16" font-weight="700">手机浏览器 / PWA</text>
+  <text x="52" y="206" class="font-mono" fill="#94a3b8" font-size="11.5">http://&lt;LAN_IP&gt;:3100</text>
+
+  <rect x="52" y="226" width="244" height="68" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="66" y="248" class="font-sans" fill="#e2e8f0" font-size="13" font-weight="600">1. 本地身份密钥对</text>
+  <text x="66" y="267" class="font-sans" fill="#94a3b8" font-size="11.5">HTTP 局域网下自动启用兼容 P-256</text>
+  <text x="66" y="283" class="font-sans" fill="#94a3b8" font-size="11.5">签名私钥（HTTPS 下启用 WebCrypto）</text>
+
+  <rect x="52" y="306" width="244" height="68" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="66" y="328" class="font-sans" fill="#e2e8f0" font-size="13" font-weight="600">2. 控制台与双模视图</text>
+  <text x="66" y="347" class="font-sans" fill="#94a3b8" font-size="11.5">指挥中心 Inbox · 结构化状态卡片流</text>
+  <text x="66" y="363" class="font-sans" fill="#94a3b8" font-size="11.5">xterm 原始终端 · 远程只读文件阅览</text>
+
+  <rect x="52" y="386" width="244" height="76" rx="10" fill="#091d19" stroke="#10b981" stroke-opacity="0.35"/>
+  <text x="66" y="408" class="font-sans" fill="#6ee7b7" font-size="12.5" font-weight="700">断网 / 切 Wi-Fi 自适应</text>
+  <text x="66" y="427" class="font-sans" fill="#a7f3d0" font-size="11.5">• 宿主机切换 Wi-Fi 免重启进程</text>
+  <text x="66" y="445" class="font-sans" fill="#a7f3d0" font-size="11.5">• 断线重连携带 lastSeq 无缝补拉</text>
+
+  <!-- Zone 2: Host Pocket Agent Server -->
+  <rect x="398" y="124" width="324" height="356" rx="16" fill="url(#card-grad)" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1.5"/>
+  <rect x="414" y="140" width="128" height="22" rx="11" fill="#0c263a" stroke="#38bdf8" stroke-opacity="0.45"/>
+  <text x="478" y="155" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11" font-weight="700">宿主机服务 · 单端口</text>
+  <text x="414" y="186" class="font-sans" fill="#f8fafc" font-size="16" font-weight="700">Pocket Agent (pagt :3100)</text>
+  <text x="414" y="206" class="font-mono" fill="#38bdf8" font-size="11.5">Fastify 5 + Socket.IO + node:sqlite</text>
+
+  <rect x="414" y="226" width="292" height="72" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="428" y="248" class="font-sans" fill="#fbbf24" font-size="13" font-weight="700">配对与二次人工审批 (零信任防线)</text>
+  <text x="428" y="267" class="font-mono" fill="#cbd5e1" font-size="11">POST /auth/pair · 6位码(错3次作废)</text>
+  <text x="428" y="284" class="font-sans" fill="#94a3b8" font-size="11.5">电脑端 60s 人工确认 · 5次失败锁定15分钟</text>
+
+  <rect x="414" y="310" width="292" height="72" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="428" y="332" class="font-sans" fill="#38bdf8" font-size="13" font-weight="700">动态挑战签名与 SocketGuard</text>
+  <text x="428" y="351" class="font-mono" fill="#cbd5e1" font-size="11">POST /auth/challenge -&gt; 10s nonce</text>
+  <text x="428" y="368" class="font-sans" fill="#94a3b8" font-size="11.5">校验公钥指纹 + deviceToken 后升级 WS</text>
+
+  <rect x="414" y="394" width="292" height="68" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="428" y="416" class="font-sans" fill="#34d399" font-size="13" font-weight="700">托管调度 / 文件沙盒 / 状态缓存</text>
+  <text x="428" y="435" class="font-mono" fill="#cbd5e1" font-size="11">PAGT_HOME (~/.pocket-agent)</text>
+  <text x="428" y="451" class="font-sans" fill="#94a3b8" font-size="11.5">devices.db · LogBuffer · realpath 安全守卫</text>
+
+  <!-- Zone 3: Local CLI Agents & Filesystem -->
+  <rect x="808" y="124" width="276" height="356" rx="16" fill="url(#card-grad)" stroke="#24324b" stroke-width="1.5"/>
+  <rect x="824" y="140" width="110" height="22" rx="11" fill="#092920" stroke="#10b981" stroke-opacity="0.4"/>
+  <text x="879" y="155" text-anchor="middle" class="font-sans" fill="#6ee7b7" font-size="11" font-weight="700">宿主机本地生态</text>
+  <text x="824" y="186" class="font-sans" fill="#f8fafc" font-size="16" font-weight="700">CLI Agent 与工作区</text>
+  <text x="824" y="206" class="font-mono" fill="#94a3b8" font-size="11.5">node-pty + SessionWatcher</text>
+
+  <rect x="824" y="226" width="244" height="82" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="838" y="248" class="font-sans" fill="#e2e8f0" font-size="13" font-weight="600">伪终端直驱托管 (PTY)</text>
+  <text x="838" y="267" class="font-sans" fill="#94a3b8" font-size="11.5">Codex CLI · Claude Code · AGY</text>
+  <text x="838" y="284" class="font-sans" fill="#94a3b8" font-size="11.5">OpenCode · Pi Agent · 自定义命令</text>
+  <text x="838" y="300" class="font-sans" fill="#64748b" font-size="10.5">支持新建会话、审批确认、Ctrl+C</text>
+
+  <rect x="824" y="320" width="244" height="68" rx="10" fill="#0b101b" stroke="#223049"/>
+  <text x="838" y="342" class="font-sans" fill="#e2e8f0" font-size="13" font-weight="600">历史会话自动发现与接管</text>
+  <text x="838" y="361" class="font-sans" fill="#94a3b8" font-size="11.5">增量扫描 JSONL / opencode.db SQLite</text>
+  <text x="838" y="377" class="font-sans" fill="#94a3b8" font-size="11.5">一键只读观测或 resume 接管续聊</text>
+
+  <rect x="824" y="400" width="244" height="62" rx="10" fill="#171226" stroke="#a78bfa" stroke-opacity="0.35"/>
+  <text x="838" y="421" class="font-sans" fill="#c4b5fd" font-size="12.5" font-weight="700">项目文件 &amp; 白名单目录</text>
+  <text x="838" y="440" class="font-sans" fill="#cbd5e1" font-size="11">Markdown · 代码 · SVG · HTML · 图片</text>
+  <text x="838" y="454" class="font-sans" fill="#94a3b8" font-size="10.5">严格只读 (拦截 .env / 私钥)</text>
+
+  <!-- Arrows between Zone 1 and Zone 2 -->
+  <path d="M 312 248 L 394 248" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrow-amber)"/>
+  <text x="353" y="240" text-anchor="middle" class="font-sans" fill="#fbbf24" font-size="11" font-weight="700">① 扫码配对</text>
+
+  <path d="M 312 332 L 394 332" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <text x="353" y="324" text-anchor="middle" class="font-sans" fill="#38bdf8" font-size="11" font-weight="700">② 挑战签名</text>
+
+  <path d="M 314 408 L 394 408" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <path d="M 394 426 L 314 426" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <text x="354" y="400" text-anchor="middle" class="font-sans" fill="#34d399" font-size="11" font-weight="700">③ WSS 双向</text>
+
+  <!-- Arrows between Zone 2 and Zone 3 -->
+  <path d="M 724 260 L 804 260" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrow-cyan)"/>
+  <path d="M 804 282 L 724 282" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <text x="764" y="252" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11" font-weight="600">stdin / stdout</text>
+
+  <path d="M 804 354 L 724 354" stroke="#34d399" stroke-width="2" marker-end="url(#arrow-emerald)"/>
+  <text x="764" y="346" text-anchor="middle" class="font-sans" fill="#6ee7b7" font-size="11" font-weight="600">实时卡片流</text>
+
+  <path d="M 724 424 L 804 424" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrow-violet)"/>
+  <path d="M 804 440 L 724 440" stroke="#a78bfa" stroke-width="2" marker-end="url(#arrow-violet)"/>
+  <text x="764" y="416" text-anchor="middle" class="font-sans" fill="#c4b5fd" font-size="11" font-weight="600">只读探测</text>
+
+  <!-- Bottom Sequence Ribbon -->
+  <rect x="36" y="502" width="1048" height="90" rx="14" fill="#0b101b" stroke="#1e2a40"/>
+  <text x="54" y="527" class="font-sans" fill="#e2e8f0" font-size="13" font-weight="700">端到端交互时序总览（局域网单跳直连）</text>
+
+  <rect x="54" y="542" width="236" height="36" rx="8" fill="#131c2e" stroke="#263550"/>
+  <text x="172" y="564" text-anchor="middle" class="font-sans" fill="#cbd5e1" font-size="11.5">1. pagt start -d &amp;&amp; pagt pair 扫码</text>
+
+  <path d="M 294 560 L 314 560" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+
+  <rect x="318" y="542" width="236" height="36" rx="8" fill="#131c2e" stroke="#263550"/>
+  <text x="436" y="564" text-anchor="middle" class="font-sans" fill="#fcd34d" font-size="11.5">2. 电脑端确认批准 · 下发永久凭证</text>
+
+  <path d="M 558 560 L 578 560" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-cyan)"/>
+
+  <rect x="582" y="542" width="236" height="36" rx="8" fill="#131c2e" stroke="#263550"/>
+  <text x="700" y="564" text-anchor="middle" class="font-sans" fill="#7dd3fc" font-size="11.5">3. Challenge 验签升级 Socket.IO</text>
+
+  <path d="M 822 560 L 842 560" stroke="#64748b" stroke-width="1.5" marker-end="url(#arrow-emerald)"/>
+
+  <rect x="846" y="542" width="220" height="36" rx="8" fill="#0d2620" stroke="#10b981" stroke-opacity="0.45"/>
+  <text x="956" y="564" text-anchor="middle" class="font-sans" fill="#6ee7b7" font-size="11.5">4. 卡片/终端操控 &amp; 只读看文件</text>
+</svg>
