@@ -10,6 +10,9 @@ const CURSOR_BREAK_REGEX = /\u001b\[(?:\d+(?:;\d+)?[Hf]|\d*E)/g;
 // eslint-disable-next-line no-control-regex
 const TUI_REDRAW_REGEX = /\u001b\[(?:\d+;\d+[Hf]|\?2026[hl]|\?1049[hl]|\d*[ABCDGKJ])/;
 const TUI_SPINNER_LINE_REGEX = /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏⣿⣷⣯⣟⡿⢿⣻⣽⣾\s]*(?:Generating|Thinking|Working|Loading)\b/i;
+// Folded history/thought/tool summary lines reprinted by AGY/Codex/Claude TUIs (never live approvals or fatal errors)
+const TUI_FOLDED_HISTORY_LINE_REGEX =
+  /^\s*(?:[○●▸▾•◦]\s*(?:Thought(?:\s+for\b)?|Ran\b|Explored\b|Read\b|Edited\b|Searched\b|Listed\b|Checked\b|Updated\b|Created\b|Deleted\b)|.*\(ctrl\+o to expand\)\s*$)/i;
 // Strip CSI (including 24-bit RGB SGR like 38;2;r;g;bm), OSC, and 3-byte charset designations
 // eslint-disable-next-line no-control-regex
 const ANSI_REGEX = /\u001b\[[0-9;:?<>=()]*[A-Za-z@~]|\u009b[0-9;:?<>=]*[A-Za-z@~]|\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)|\u001b[()][A-Za-z0-9]/g;
@@ -79,6 +82,7 @@ export interface ParsedChunkResult {
   detectedStatus?: AgentStatus;
   approval?: Omit<ApprovalPrompt, 'seq'>;
   approvalType?: 'claude_trust';
+  hasOscError?: boolean;
   card?: StreamCardPayload;
 }
 
@@ -126,6 +130,14 @@ export class StateParser {
       return { cleanLines };
     }
 
+    // Filter out folded TUI thought/tool history lines before approval/error pattern detection
+    const activeLines = linesForDetection.filter(
+      (line) => !TUI_FOLDED_HISTORY_LINE_REGEX.test(line),
+    );
+    const activeJoined = activeLines.join('\n');
+    const approvalTailLines = activeLines.slice(-6);
+    const approvalTailJoined = approvalTailLines.join('\n');
+
     // 0. Check Claude Code workspace safety trust menu (default selection is "No, exit", so raw Enter exits!)
     if (/Yes,?\s*I\s*trust\s*this\s*folder/i.test(joined)) {
       if (!completedNewLine) {
@@ -150,22 +162,22 @@ export class StateParser {
       };
     }
 
-    // 1. Check approval prompts first (highest priority)
+    // 1. Check approval prompts first (highest priority, scoped to recent active non-folded lines)
     for (const pattern of APPROVAL_PATTERNS) {
-      const match = pattern.exec(joined);
+      const match = pattern.exec(approvalTailJoined);
       if (match) {
         if (!completedNewLine) {
           this.partialReported = true;
         }
-        const cmdMatch = /Allow command:\s*(.+)/i.exec(joined);
+        const cmdMatch = /Allow command:\s*(.+)/i.exec(approvalTailJoined);
         const commandPreview =
           cmdMatch?.[1]?.trim() ||
-          linesForDetection
+          approvalTailLines
             .find((l) => l.includes('rm ') || l.includes('pnpm ') || l.includes('npm '))
             ?.trim() ||
-          linesForDetection[linesForDetection.length - 1]?.trim() ||
+          approvalTailLines[approvalTailLines.length - 1]?.trim() ||
           '确认执行待审批操作';
-        const promptText = joined.trim();
+        const promptText = approvalTailJoined.trim();
         return {
           cleanLines,
           detectedStatus: 'waiting_approval',
@@ -185,18 +197,21 @@ export class StateParser {
 
     // 2. Check error markers (including OSC error state & Codex/Claude API/proxy JSON errors)
     const hasOscError = OSC_ERROR_REGEX.test(rawChunk);
-    const matchedPattern = ERROR_PATTERNS.find((pattern) => pattern.test(joined));
+    const matchedPattern = ERROR_PATTERNS.find((pattern) => pattern.test(activeJoined));
     if (hasOscError || matchedPattern) {
       if (!completedNewLine) {
         this.partialReported = true;
       }
+      const errorLines = activeLines.length > 0 ? activeLines : linesForDetection;
+      const errorText = activeJoined || joined;
       return {
         cleanLines,
         detectedStatus: 'error',
+        hasOscError,
         card: {
           kind: 'error',
           title: `${agentName} · 执行异常`,
-          body: formatReadableErrorBody(linesForDetection, joined, matchedPattern),
+          body: formatReadableErrorBody(errorLines, errorText, matchedPattern),
         },
       };
     }

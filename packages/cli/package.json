@@ -1,6 +1,6 @@
 {
   "name": "@ki-studio/pocket-agents",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Self-hosted mobile command center for local CLI AI agents (Codex CLI, Claude Code, AGY CLI, OpenCode, Pi Agent)",
   "author": "Willis Song",
   "license": "Apache-2.0",

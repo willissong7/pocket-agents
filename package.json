@@ -1,6 +1,6 @@
 {
-  "name": "pocket-agent-monorepo",
-  "version": "1.0.1",
+  "name": "pocket-agents-monorepo",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "scripts": {

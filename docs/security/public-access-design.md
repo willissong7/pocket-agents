@@ -13,7 +13,7 @@ Pocket Agent 当前已内置以下公网协同能力（无需改代码即可对�
 | 能力项 | 实际行为与配置方式 |
 | :--- | :--- |
 | **单端口全托管** | 默认监听 `:3100`，同一端口同时承载静态 PWA 页面、REST 鉴权接口（`/auth/pair`、`/auth/challenge`、`/health`）与 Socket.IO 实时通道（`/socket.io/`），公网侧只需转发这 **1 个上游端口**。 |
-| **公网域名与任意子路径一键配置** | 通过 `pagt` 交互菜单或 `pagt start -d --public pa.example.com:28443/pocket-agent` 指定（省略 `https://` 自动补全）。服务端自动将该 Origin 加入 CORS 与 Socket.IO 白名单，并在返回 `index.html` 时按请求来源动态注入 `<base>` 与 `<meta name="pagt-base">`（局域网访问自动为 `/`，公网访问自动为 `--public` 中的子路径，源码零硬编码；亦支持反代可选传 `X-Forwarded-Prefix` 覆盖）。 |
+| **公网域名与任意子路径一键配置** | 通过 `pagt` 交互菜单或 `pagt start -d --public pa.example.com:28443/pocket-agents` 指定（省略 `https://` 自动补全）。服务端自动将该 Origin 加入 CORS 与 Socket.IO 白名单，并在返回 `index.html` 时按请求来源动态注入 `<base>` 与 `<meta name="pagt-base">`（局域网访问自动为 `/`，公网访问自动为 `--public` 中的子路径，源码零硬编码；亦支持反代可选传 `X-Forwarded-Prefix` 覆盖）。 |
 | **反代真实 IP 透传** | `pagt` CLI 启动时默认开启 `TRUST_PROXY=true`，Fastify 与 `SocketGuard` 自动解析 `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Host`，确保 `IpRateLimiter`（**连续 5 次鉴权失败封禁 15 分钟**）与 `device_audit_logs` 记录真实手机公网 IP 而非代理本机 IP。 |
 | **双二维码出码** | 配置 `--public` 后，`pagt pair` 自动同时输出「局域网直连（`#pair=<code>&mode=lan`）」与「网关公网（`#pair=<code>&mode=public`）」两个二维码。公网 HTTPS 下手机端自动启用原生 `WebCrypto` + `IndexedDB` 不可导出私钥模式。 |
 | **心跳保活参数** | Socket.IO 服务端配置 `pingInterval = 25s`、`pingTimeout = 20s`，断线重连后自动携 `lastSeq` 补拉托管日志或重发 `session:observe` 拉齐只读卡片。 |

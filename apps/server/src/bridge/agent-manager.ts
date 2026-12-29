@@ -83,6 +83,8 @@ export class AgentManager {
   private readonly pendingMenuApprovals = new Set<string>();
   private readonly suppressedTrustUntil = new Map<string, number>();
   private readonly suppressResumeScrollbackUntil = new Map<string, number>();
+  private readonly switchEnterConfirmedAt = new Map<string, number>();
+  private readonly ptySwitchProbeInFlight = new Set<string>();
   private readonly recentErrorFingerprint = new Map<string, { body: string; at: number }>();
   private readonly startupSettleMs: number;
   private readonly startupFallbackMs: number;
@@ -137,6 +139,8 @@ export class AgentManager {
       (agentId, nextSession) => {
         const managed = this.resolveManaged(agentId);
         if (!managed) return;
+        this.switchEnterConfirmedAt.delete(agentId);
+        this.suppressResumeScrollbackUntil.set(agentId, Date.now() + 8000);
         this.broadcaster.emitReset(managed, 'session_switched');
         managed.state.sessionId = nextSession.sessionId;
         managed.state.sessionTitle = nextSession.title;
@@ -756,7 +760,7 @@ export class AgentManager {
         sessionId,
         keepSessionMeta: true,
       });
-      this.suppressResumeScrollbackUntil.set(stoppedReusable.config.id, Date.now() + 2500);
+      this.suppressResumeScrollbackUntil.set(stoppedReusable.config.id, Date.now() + 8000);
       if (stoppedReusable.adapter.getPid() !== undefined) {
         this.emitFullSnapshot();
         this.broadcaster.emitCard(stoppedReusable, {
@@ -851,7 +855,7 @@ export class AgentManager {
       sessionId,
       keepSessionMeta: true,
     });
-    this.suppressResumeScrollbackUntil.set(instanceId, Date.now() + 2500);
+    this.suppressResumeScrollbackUntil.set(instanceId, Date.now() + 8000);
 
     if (managed.adapter.getPid() !== undefined) {
       this.emitFullSnapshot();
@@ -901,6 +905,8 @@ export class AgentManager {
     this.pendingMenuApprovals.delete(id);
     this.suppressedTrustUntil.delete(id);
     this.suppressResumeScrollbackUntil.delete(id);
+    this.switchEnterConfirmedAt.delete(id);
+    this.ptySwitchProbeInFlight.delete(id);
     this.recentErrorFingerprint.delete(id);
     this.tailer.stopTracking(id);
     if (opts?.silentStop) managed.adapter.stop({ silent: true });
@@ -1063,6 +1069,13 @@ export class AgentManager {
         }
         if (slash.kind === 'session_switch') {
           this.tailer.noteSessionSwitchIntent(agentId, managed.state.cwd);
+          const resumeArgMatch = /^\/(?:resume|session|conversation)\s+([a-zA-Z0-9._-]{4,128})$/i.exec(
+            trimmed,
+          );
+          if (resumeArgMatch?.[1] && isTranscriptProvider(toolId)) {
+            this.switchEnterConfirmedAt.set(agentId, Date.now());
+            void this.tryImmediateResumeSwitch(agentId, toolId, resumeArgMatch[1]);
+          }
           this.broadcaster.emitCard(managed, {
             kind: 'system',
             title: `会话切换指令 (${slash.command})`,
@@ -1110,8 +1123,58 @@ export class AgentManager {
     const toolId = this.getToolIdFor(managed);
     managed.adapter.sendRaw(data);
     if (isExternalProviderId(toolId) && (data.includes('\r') || data.includes('\n'))) {
+      if (this.tailer.hasSwitchIntent(agentId)) {
+        this.switchEnterConfirmedAt.set(agentId, Date.now());
+      }
       this.tailer.noteSessionSwitchIntent(agentId, managed.state.cwd);
     }
+  }
+
+  private async tryImmediateResumeSwitch(
+    agentId: string,
+    provider: ExternalSessionProvider,
+    query: string,
+  ): Promise<void> {
+    try {
+      const target = await this.sessionWatcher.findSessionByIdOrPrefix(provider, query);
+      if (!target) return;
+      this.tailer.switchToSession(agentId, target);
+    } catch {
+      // Ignore lookup failures; mtime fallback remains active
+    }
+  }
+
+  private tryDetectSwitchFromPtyOutput(
+    agentId: string,
+    provider: ExternalSessionProvider,
+    managed: ManagedAgent,
+    text: string,
+  ): void {
+    if (!this.tailer.hasSwitchIntent(agentId)) return;
+    if (this.ptySwitchProbeInFlight.has(agentId)) return;
+    const confirmedAt = this.switchEnterConfirmedAt.get(agentId);
+    const hasExplicitResumeBanner =
+      /\b(?:resum(?:ed|ing)\s+(?:session|conversation)|restored\s+session|loaded\s+session)\b/i.test(
+        text,
+      );
+    const isAfterEnterConfirm = Boolean(confirmedAt && Date.now() - confirmedAt <= 15_000);
+    if (!hasExplicitResumeBanner && !isAfterEnterConfirm) return;
+
+    this.ptySwitchProbeInFlight.add(agentId);
+    void this.sessionWatcher
+      .findSessionMentionedInText(provider, text, {
+        excludeSessionId: managed.state.sessionId,
+        cwd: managed.state.cwd,
+      })
+      .then((target) => {
+        if (!target) return;
+        if (!this.tailer.hasSwitchIntent(agentId)) return;
+        this.tailer.switchToSession(agentId, target);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        this.ptySwitchProbeInFlight.delete(agentId);
+      });
   }
 
   sendSignal(agentId: string, signal: 'SIGINT' | 'SIGTERM'): void {
@@ -1241,11 +1304,18 @@ export class AgentManager {
     const suppressTrustRedraw =
       parsed.approvalType === 'claude_trust' &&
       Date.now() < (this.suppressedTrustUntil.get(agentId) ?? 0);
-    const suppressStaleResumeError =
-      parsed.card?.kind === 'error' &&
-      Date.now() < (this.suppressResumeScrollbackUntil.get(agentId) ?? 0) &&
-      /There's an issue with the selected model/i.test(parsed.card.body);
-    if (parsed.card && !suppressTrustRedraw && !suppressStaleResumeError) {
+    const inResumeScrollback =
+      Date.now() < (this.suppressResumeScrollbackUntil.get(agentId) ?? 0);
+    const suppressStaleResumeCard =
+      inResumeScrollback &&
+      isTranscriptProvider(toolId) &&
+      !parsed.hasOscError &&
+      parsed.approvalType !== 'claude_trust' &&
+      (parsed.card?.kind === 'error' || parsed.card?.kind === 'approval');
+    if (isTranscriptProvider(toolId) && parsed.cleanLines.length > 0 && this.tailer.hasSwitchIntent(agentId)) {
+      this.tryDetectSwitchFromPtyOutput(agentId, toolId, managed, parsed.cleanLines.join('\n'));
+    }
+    if (parsed.card && !suppressTrustRedraw && !suppressStaleResumeCard) {
       const suppressNoisySummary =
         isTranscriptProvider(toolId) && parsed.card.kind === 'summary';
       let suppressDuplicateError = false;
@@ -1262,7 +1332,7 @@ export class AgentManager {
         this.broadcaster.emitCard(managed, parsed.card);
       }
     }
-    if (parsed.approval && !suppressTrustRedraw) {
+    if (parsed.approval && !suppressTrustRedraw && !suppressStaleResumeCard) {
       managed.state.pendingApproval = { ...parsed.approval, seq: managed.state.lastSeq };
       if (parsed.approvalType === 'claude_trust') {
         this.pendingMenuApprovals.add(agentId);
@@ -1271,7 +1341,7 @@ export class AgentManager {
       }
     }
     const nextDetectedStatus =
-      suppressTrustRedraw || suppressStaleResumeError ? 'running' : parsed.detectedStatus;
+      suppressTrustRedraw || suppressStaleResumeCard ? 'running' : parsed.detectedStatus;
     if (nextDetectedStatus && nextDetectedStatus !== managed.state.status) {
       this.broadcaster.updateStatus(managed, nextDetectedStatus, { pid: managed.adapter.getPid() });
     }

@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.0.1';
+export const CLI_VERSION = '1.0.2';
 
 const MAIN_HELP = `
 Pocket Agent CLI (pagt / pagent) v${CLI_VERSION}
@@ -162,5 +162,5 @@ export function printSubcommandHelp(cmd: string): boolean {
 }
 
 export function printVersion(): void {
-  console.log(`pocket-agent (pagt) v${CLI_VERSION}`);
+  console.log(`@ki-studio/pocket-agents (pagt) v${CLI_VERSION}`);
 }

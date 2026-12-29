@@ -71,14 +71,21 @@ pagt
 > 安装后自动注册全局短命令 **`pagt`**（兼容别名 `pagent`）。  
 > **Windows PowerShell** 若提示策略限制禁止执行 `.ps1`，执行一次 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 或改用 CMD 即可。
 
-### 方式二：从源码构建离线安装
+### 方式二：从源码克隆构建并全局安装
 
 ```bash
+git clone https://github.com/willissong7/pocket-agents.git
+cd pocket-agents
+
+# 安装依赖、全量构建并打包 CLI 离线包，随后安装到全局
 pnpm install
 pnpm build
 pnpm --dir packages/cli pack
-npm install -g ./packages/cli/ki-studio-pocket-agents-1.0.1.tgz
+npm install -g ./packages/cli/ki-studio-pocket-agents-*.tgz
+
+# 验证全局命令已生效
 pagt --version
+pagt
 ```
 
 ---
@@ -103,7 +110,7 @@ pagt --version
 
 ### 自有公网 / 反代网关配置演示与链路
 
-支持独立域名端口或复用现有反代子路径（如 `https://pa.example.com:28443/pocket-agent`），自动注入 `<base>` 并同屏生成「局域网 + 公网」双二维码：
+支持独立域名端口或复用现有反代子路径（如 `https://pa.example.com:28443/pocket-agents`），自动注入 `<base>` 并同屏生成「局域网 + 公网」双二维码：
 
 <p align="center">
   <img src="./docs/manual/images/demo-02-public-domain.gif" alt="配置自有公网域名并生成双二维码演示" width="760" />

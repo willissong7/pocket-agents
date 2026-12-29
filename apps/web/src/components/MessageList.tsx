@@ -38,14 +38,17 @@ export function MessageList({
     mountedAtRef.current = Date.now();
   }
 
+  const lastCard = cards[cards.length - 1];
+  const lastItemKey = lastCard
+    ? `${lastCard.seq}:${lastCard.card.body.length}:${lastCard.card.steps?.length ?? 0}`
+    : '';
   const lastUserSeq =
-    cards.length > 0 && cards[cards.length - 1]?.card.kind === 'user'
-      ? cards[cards.length - 1]!.seq
-      : 0;
+    lastCard?.card.kind === 'user' ? lastCard.seq : 0;
 
   const { scrollRef, contentRef, handleScroll } = useStickyAutoScroll({
     resetKey: agent?.id ?? '',
     itemCount: cards.length,
+    lastItemKey,
     forceScrollKey: lastUserSeq,
   });
 

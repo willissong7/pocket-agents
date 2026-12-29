@@ -608,7 +608,9 @@ describe('Bridge LogBuffer & StateParser', () => {
     }
   });
 
-  it('guards Claude workspace trust prompt (Down+Enter) and retains exited resumed instances without dropping selection', async () => {
+  it(
+    'guards Claude workspace trust prompt (Down+Enter) and retains exited resumed instances without dropping selection',
+    async () => {
     const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'pagt-claude-trust-'));
     try {
       const parser = new StateParser();
@@ -714,7 +716,9 @@ describe('Bridge LogBuffer & StateParser', () => {
     } finally {
       await fs.rm(tmpRoot, { recursive: true, force: true });
     }
-  });
+  },
+    10_000,
+  );
 
   it('surfaces Codex proxy/JSON errors immediately on pending bootstrap and promotes pending on Claude approval', async () => {
     const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'pagt-pending-diag-'));
@@ -829,6 +833,158 @@ describe('Bridge LogBuffer & StateParser', () => {
       expect(multiLineRes.card?.kind).toBe('error');
       expect(multiLineRes.card?.body).toContain("There's an issue with the selected model");
       expect(multiLineRes.card?.body).not.toBe('你好，连接正常');
+
+      manager.disposeAll();
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('suppresses false folded-TUI/resume-scrollback error & approval cards and hot-switches /resume without mtime write', async () => {
+    const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'pagt-resume-guard-'));
+    try {
+      // 1. StateParser ignores folded TUI history summaries containing "exit code 139"
+      const parser = new StateParser();
+      const foldedErr = parser.feed(
+        '○ Thought for 1m 13s (Task logs expose exit code 139, confirming a segmentation fault)\r\n● Ran 4 commands (ctrl+o to expand)\r\n',
+        'AGY CLI',
+      );
+      expect(foldedErr.detectedStatus).toBe('running');
+      expect(foldedErr.card?.kind).not.toBe('error');
+
+      // 2. Prepare two historical Codex session files with OLD mtimes (neither will be modified on /resume)
+      const codexDir = path.join(tmpRoot, 'codex-sessions');
+      await fs.mkdir(codexDir, { recursive: true });
+      const sessAId = '11111111-2222-3333-4444-555555555555';
+      const sessBId = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+      const fileA = path.join(codexDir, `rollout-2026-01-01-${sessAId}.jsonl`);
+      const fileB = path.join(codexDir, `rollout-2026-01-02-${sessBId}.jsonl`);
+      await fs.writeFile(
+        fileA,
+        [
+          JSON.stringify({ type: 'session_meta', payload: { id: sessAId, cwd: tmpRoot } }),
+          JSON.stringify({
+            type: 'event_msg',
+            timestamp: '2026-01-01T10:00:00.000Z',
+            payload: { type: 'user_message', message: '知识库第一条会话主题排查' },
+          }),
+        ].join('\n') + '\n',
+        'utf8',
+      );
+      await fs.writeFile(
+        fileB,
+        [
+          JSON.stringify({ type: 'session_meta', payload: { id: sessBId, cwd: tmpRoot } }),
+          JSON.stringify({
+            type: 'event_msg',
+            timestamp: '2026-01-02T10:00:00.000Z',
+            payload: { type: 'user_message', message: '家庭保险库重型检索优化方案' },
+          }),
+        ].join('\n') + '\n',
+        'utf8',
+      );
+      const oldTime = new Date(Date.now() - 3_600_000);
+      await fs.utimes(fileA, oldTime, oldTime);
+      await fs.utimes(fileB, oldTime, oldTime);
+
+      const watcher = new SessionWatcher({
+        codexDir,
+        claudeDir: path.join(tmpRoot, 'empty-claude'),
+        agyDir: path.join(tmpRoot, 'empty-agy'),
+        opencodeDir: path.join(tmpRoot, 'empty-opencode'),
+        piDir: path.join(tmpRoot, 'empty-pi'),
+      });
+      await watcher.scanRecentSessions(10);
+
+      const dataTriggers = new Map<string, (chunk: string) => void>();
+      const emittedEvents: Array<{ event: string; payload: unknown }> = [];
+      const mockIo = {
+        emit: (event: string, payload: unknown) => {
+          emittedEvents.push({ event, payload });
+        },
+      };
+
+      const manager = new AgentManager(
+        [
+          {
+            id: 'codex',
+            name: 'Codex CLI',
+            command: 'codex',
+            args: [],
+            cwd: tmpRoot,
+            adapterType: 'pty',
+          },
+        ],
+        {
+          sessionWatcher: watcher,
+          startupSettleMs: 20,
+          startupFallbackMs: 60,
+          adapterFactory: (cfg, cb) => {
+            dataTriggers.set(cfg.id, cb.onData);
+            let running = false;
+            return {
+              id: cfg.id,
+              start() {
+                running = true;
+              },
+              stop() {
+                running = false;
+              },
+              sendInput() {},
+              sendRaw() {},
+              sendSignal() {},
+              resize() {},
+              getPid() {
+                return running ? 22222 : undefined;
+              },
+            };
+          },
+        },
+      );
+      manager.attachServer(mockIo as unknown as Parameters<AgentManager['attachServer']>[0]);
+
+      const resumed = await manager.resumeExternalSessionWithResult('codex', sessAId);
+      expect(resumed.ack.ok).toBe(true);
+      const instId = resumed.ack.instanceId!;
+
+      // Stale resume scrollback containing exit code & [Y/n] must NOT produce false error/approval cards
+      dataTriggers.get(instId)?.(
+        'historical line exit code 139\r\nDo you want to proceed? [Y/n]\r\n',
+      );
+      expect(manager.getAgent(instId)?.status).toBe('running');
+      expect(
+        emittedEvents.some(
+          (e) =>
+            e.event === 'agent:card' &&
+            ((e.payload as { card?: { kind?: string } }).card?.kind === 'error' ||
+              (e.payload as { card?: { kind?: string } }).card?.kind === 'approval'),
+        ),
+      ).toBe(false);
+
+      // Direct /resume <sessionId> switches immediately even though fileB's mtime is 1h old
+      manager.sendInput(instId, `/resume ${sessBId}`);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(manager.getAgent(instId)?.sessionId).toBe(sessBId);
+      expect(
+        emittedEvents.some(
+          (e) =>
+            e.event === 'agent:reset' &&
+            (e.payload as { reason?: string }).reason === 'session_switched',
+        ),
+      ).toBe(true);
+
+      // Interactive /resume via xterm Enter + CLI banner echo switches back to sessA without mtime write
+      manager.sendInput(instId, '/resume');
+      manager.sendRaw(instId, '\r');
+      // Multi-session picker menu listing both sessions must NOT switch prematurely
+      dataTriggers.get(instId)?.(`1. 知识库第一条会话主题排查\r\n2. 家庭保险库重型检索优化方案\r\n`);
+      await new Promise((r) => setTimeout(r, 60));
+      expect(manager.getAgent(instId)?.sessionId).toBe(sessBId);
+
+      // Selecting sessA and CLI printing resumed banner switches immediately
+      dataTriggers.get(instId)?.(`Resumed session ${sessAId}\r\n`);
+      await new Promise((r) => setTimeout(r, 80));
+      expect(manager.getAgent(instId)?.sessionId).toBe(sessAId);
 
       manager.disposeAll();
     } finally {

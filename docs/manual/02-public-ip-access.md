@@ -96,16 +96,16 @@ server {
 }
 ```
 
-#### 方式 C：复用现有域名和端口（挂载子路径，例如 `/pocket-agent/`）
+#### 方式 C：复用现有域名和端口（挂载子路径，例如 `/pocket-agents/`）
 
 如果你的反代已经在同一个域名下托管了其他 Web 服务，不需要单独开新端口，只需挂载任意子路径并剥离前缀转发给 `127.0.0.1:3100`（Pocket Agent 会自动根据 `--public` 中的路径动态注入 `<base>`，零源码改动）：
 
 ```nginx
-location = /pocket-agent {
-    return 301 /pocket-agent/;
+location = /pocket-agents {
+    return 301 /pocket-agents/;
 }
 
-location /pocket-agent/ {
+location /pocket-agents/ {
     proxy_pass http://127.0.0.1:3100/;
     proxy_http_version 1.1;
     proxy_set_header Upgrade $http_upgrade;
@@ -123,8 +123,8 @@ location /pocket-agent/ {
 
 > 若使用 Caddy 挂载子路径：
 > ```caddyfile
-> redir /pocket-agent /pocket-agent/ 301
-> handle_path /pocket-agent/* {
+> redir /pocket-agents /pocket-agents/ 301
+> handle_path /pocket-agents/* {
 >     reverse_proxy 127.0.0.1:3100 {
 >         header_up Host {host}
 >         header_up X-Real-IP {remote_host}
@@ -145,7 +145,7 @@ location /pocket-agent/ {
 pagt start -d --public https://pa.example.com:28443
 
 # 若使用子路径挂载
-pagt start -d --public https://pa.example.com:28443/pocket-agent
+pagt start -d --public https://pa.example.com:28443/pocket-agents
 
 # 若需要开机自启也带上公网地址
 pagt autostart on --public https://pa.example.com:28443

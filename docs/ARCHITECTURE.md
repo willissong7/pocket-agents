@@ -39,4 +39,4 @@
 - 严禁将私有包（如 `@pocket-agent/server`）写入 `packages/cli/package.json` 的 `dependencies`（仅允许放 `devDependencies`）
 - 严禁读取通用 `DATA_DIR` 环境变量，唯一目录环境变量为 `PAGT_HOME`（默认 `~/.pocket-agent`）
 - 严禁将 `*.tgz`、本机绝对路径或真实凭据提交入库
-- 根目录 `package.json` 的 `"name"` 严禁与子包重名（保持 `"pocket-agent-monorepo"`）
+- 根目录 `package.json` 的 `"name"` 严禁与子包重名（保持 `"pocket-agents-monorepo"`）

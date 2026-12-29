@@ -13,6 +13,12 @@ interface TerminalViewProps {
   visible: boolean;
 }
 
+function isTerminalNearBottom(term: Terminal): boolean {
+  const buf = term.buffer?.active;
+  if (!buf) return true;
+  return buf.viewportY >= Math.max(0, buf.baseY - 2);
+}
+
 export function TerminalView({
   agentId,
   initialOutput,
@@ -24,6 +30,9 @@ export function TerminalView({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const followBottomRef = useRef(true);
   const initialOutputRef = useRef(initialOutput);
   initialOutputRef.current = initialOutput;
 
@@ -60,30 +69,55 @@ export function TerminalView({
     const fitAddon = new FitAddon();
     term.loadAddon(fitAddon);
     term.open(el);
-    fitAddon.fit();
-
-    if (initialOutputRef.current) {
-      term.write(initialOutputRef.current);
+    try {
+      fitAddon.fit();
+    } catch {
+      // Ignore fit error when initially hidden
     }
 
+    followBottomRef.current = true;
+    if (initialOutputRef.current) {
+      term.write(initialOutputRef.current, () => {
+        term.scrollToBottom();
+      });
+    }
+
+    const scrollDisposable = term.onScroll(() => {
+      if (!visibleRef.current) return;
+      followBottomRef.current = isTerminalNearBottom(term);
+    });
+
     const dataDisposable = term.onData((data) => {
+      followBottomRef.current = true;
       sendRawRef.current(data);
     });
 
     const unsub = subscribeTerminal((targetId, mode, data) => {
       if (targetId !== agentId) return;
+      const shouldFollow = mode === 'reset' || !visibleRef.current || followBottomRef.current;
       if (mode === 'reset') {
         term.reset();
+        followBottomRef.current = true;
       }
       if (data) {
-        term.write(data);
+        term.write(data, () => {
+          if (shouldFollow) {
+            term.scrollToBottom();
+          }
+        });
+      } else if (shouldFollow) {
+        term.scrollToBottom();
       }
     });
 
     const observer = new ResizeObserver(() => {
+      if (!visibleRef.current) return;
       try {
         fitAddon.fit();
         resizeRef.current(term.cols, term.rows);
+        if (followBottomRef.current) {
+          term.scrollToBottom();
+        }
       } catch {
         // Ignore resize error when hidden
       }
@@ -96,6 +130,7 @@ export function TerminalView({
     return () => {
       observer.disconnect();
       unsub();
+      scrollDisposable.dispose();
       dataDisposable.dispose();
       term.dispose();
       termRef.current = null;
@@ -105,17 +140,35 @@ export function TerminalView({
 
   useEffect(() => {
     if (!visible || !fitRef.current || !termRef.current) return;
-    const timer = window.setTimeout(() => {
+    followBottomRef.current = true;
+    let rafId = 0;
+    const snapBottom = () => {
+      const term = termRef.current;
+      if (!term || !visibleRef.current) return;
       try {
         fitRef.current?.fit();
-        if (termRef.current) {
-          resizeRef.current(termRef.current.cols, termRef.current.rows);
-        }
+        resizeRef.current(term.cols, term.rows);
+        term.scrollToBottom();
       } catch {
         // Ignore fit failure
       }
+    };
+    const timer1 = window.setTimeout(() => {
+      snapBottom();
+      rafId = window.requestAnimationFrame(() => {
+        termRef.current?.scrollToBottom();
+      });
     }, 30);
-    return () => window.clearTimeout(timer);
+    const timer2 = window.setTimeout(() => {
+      if (visibleRef.current && followBottomRef.current) {
+        termRef.current?.scrollToBottom();
+      }
+    }, 150);
+    return () => {
+      window.clearTimeout(timer1);
+      window.clearTimeout(timer2);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
   }, [visible]);
 
   return (

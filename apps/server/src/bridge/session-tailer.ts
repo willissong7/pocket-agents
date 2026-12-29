@@ -160,6 +160,51 @@ export class ManagedTranscriptTailer {
     if (cwd) tail.cwd = cwd;
   }
 
+  hasSwitchIntent(agentId: string): boolean {
+    const tail = this.tails.get(agentId);
+    if (!tail?.switchIntentAt) return false;
+    return Date.now() - tail.switchIntentAt <= 15 * 60 * 1000;
+  }
+
+  switchToSession(agentId: string, nextSession: DiscoveredSession): boolean {
+    const tail = this.tails.get(agentId);
+    if (!tail) return false;
+    if (tail.sessionId && tail.sessionId === nextSession.sessionId) {
+      tail.switchIntentAt = undefined;
+      return false;
+    }
+    if (!tail.sqliteMode && this.claimRegistry.isFileClaimedByOther(nextSession.filePath, agentId)) {
+      return false;
+    }
+    const existingOwner = this.claimRegistry.getInstanceBySession(
+      tail.provider,
+      nextSession.sessionId,
+    );
+    if (existingOwner && existingOwner !== agentId) {
+      return false;
+    }
+
+    this.closeTailWatcher(tail);
+    this.claimRegistry.releaseInstance(agentId);
+    if (!tail.sqliteMode) {
+      this.claimRegistry.claimFile(nextSession.filePath, agentId);
+      tail.filePath = nextSession.filePath;
+    }
+    this.claimRegistry.claimSession(tail.provider, nextSession.sessionId, agentId);
+    tail.sessionId = nextSession.sessionId;
+    tail.byteOffset = undefined;
+    tail.nextLineIndex = 0;
+    tail.skipExisting = false;
+    tail.sqliteColdLoaded = false;
+    tail.seenSqliteCards?.clear();
+    tail.lastFileMtimeMs = nextSession.updatedAt;
+    tail.switchIntentAt = undefined;
+    if (nextSession.cwd) tail.cwd = nextSession.cwd;
+    this.onSessionSwitch?.(agentId, nextSession);
+    void this.pollOnce();
+    return true;
+  }
+
   getTrackedFilePath(agentId: string): string | undefined {
     return this.tails.get(agentId)?.filePath;
   }
@@ -323,7 +368,7 @@ export class ManagedTranscriptTailer {
   private async maybeHotSwitchSession(agentId: string, tail: ActiveTail): Promise<boolean> {
     if (!tail.switchIntentAt) return false;
     const elapsed = Date.now() - tail.switchIntentAt;
-    if (elapsed > 120_000) {
+    if (elapsed > 15 * 60 * 1000) {
       tail.switchIntentAt = undefined;
       return false;
     }
@@ -352,20 +397,37 @@ export class ManagedTranscriptTailer {
       return false;
     }
 
-    this.closeTailWatcher(tail);
-    this.claimRegistry.releaseInstance(agentId);
-    this.claimRegistry.claimFile(candidate.filePath, agentId);
-    this.claimRegistry.claimSession(tail.provider, candidate.sessionId, agentId);
-    tail.filePath = candidate.filePath;
-    tail.sessionId = candidate.sessionId;
-    tail.byteOffset = undefined;
-    tail.nextLineIndex = 0;
-    tail.skipExisting = false;
-    tail.lastFileMtimeMs = candidate.updatedAt;
-    tail.switchIntentAt = undefined;
-    if (candidate.cwd) tail.cwd = candidate.cwd;
-    this.onSessionSwitch?.(agentId, candidate);
-    return true;
+    return this.switchToSession(agentId, candidate);
+  }
+
+  private maybeHotSwitchOpenCodeSqliteSession(agentId: string, tail: ActiveTail): boolean {
+    if (!tail.switchIntentAt) return false;
+    if (Date.now() - tail.switchIntentAt > 15 * 60 * 1000) {
+      tail.switchIntentAt = undefined;
+      return false;
+    }
+    const candidates = this.watcher
+      .listOpenCodeSqliteSessions(24)
+      .filter(
+        (s) =>
+          !s.isSubagent &&
+          s.sessionId !== tail.sessionId &&
+          s.updatedAt >= tail.switchIntentAt! - 1000,
+      );
+    const normalizedTailCwd = tail.cwd?.replace(/[\\/]+$/, '').toLowerCase();
+    for (const candidate of candidates) {
+      const owner = this.claimRegistry.getInstanceBySession('opencode', candidate.sessionId);
+      if (owner && owner !== agentId) continue;
+      const normCandidateCwd = candidate.cwd?.replace(/[\\/]+$/, '').toLowerCase();
+      if (normalizedTailCwd && normCandidateCwd && normCandidateCwd !== normalizedTailCwd) {
+        continue;
+      }
+      return this.switchToSession(agentId, {
+        ...candidate,
+        filePath: tail.filePath ?? this.watcher.getOpenCodeDbPath(),
+      });
+    }
+    return false;
   }
 
   private tryClaimOpenCodeSqliteSession(agentId: string, tail: ActiveTail): boolean {
@@ -495,7 +557,9 @@ export class ManagedTranscriptTailer {
       for (const [agentId, tail] of this.tails.entries()) {
         if (tail.sqliteMode) {
           this.attachFileWatcher(tail);
-          if (!tail.sessionId) {
+          if (tail.sessionId) {
+            this.maybeHotSwitchOpenCodeSqliteSession(agentId, tail);
+          } else {
             this.tryClaimOpenCodeSqliteSession(agentId, tail);
           }
           if (tail.sessionId) {

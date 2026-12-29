@@ -720,6 +720,86 @@ export class SessionWatcher {
     return this.cache.get(SessionWatcher.key(provider, sessionId));
   }
 
+  async findSessionByIdOrPrefix(
+    provider: ExternalSessionProvider,
+    query: string,
+  ): Promise<DiscoveredSession | undefined> {
+    const trimmed = query.trim().toLowerCase();
+    if (trimmed.length < 4) return undefined;
+    const matchInCache = (): DiscoveredSession | undefined => {
+      let prefixHit: DiscoveredSession | undefined;
+      for (const s of this.cache.values()) {
+        if (s.provider !== provider || s.isSubagent) continue;
+        const idLower = s.sessionId.toLowerCase();
+        if (idLower === trimmed) return s;
+        if (!prefixHit && idLower.startsWith(trimmed)) prefixHit = s;
+      }
+      return prefixHit;
+    };
+    const cached = matchInCache();
+    if (cached) return cached;
+    await this.scanRecentSessions(48);
+    return matchInCache();
+  }
+
+  async findSessionMentionedInText(
+    provider: ExternalSessionProvider,
+    text: string,
+    opts?: { excludeSessionId?: string; cwd?: string },
+  ): Promise<DiscoveredSession | undefined> {
+    const normalizedText = text.replace(/\s+/g, ' ').trim().toLowerCase();
+    if (normalizedText.length < 6) return undefined;
+
+    if (this.cache.size === 0) {
+      await this.scanRecentSessions(48);
+    }
+
+    const candidates = Array.from(this.cache.values())
+      .filter((s) => s.provider === provider && !s.isSubagent && s.sessionId !== opts?.excludeSessionId)
+      .sort((a, b) => b.updatedAt - a.updatedAt);
+
+    // 1. Highest confidence: explicit sessionId (or UUID / ses_*) echoed in PTY output
+    // Guard: if >= 2 distinct sessions appear in the same chunk, it is likely an interactive picker list — do not switch yet.
+    const idTokens = normalizedText.match(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|ses_[a-z0-9_-]{8,}/g,
+    );
+    if (idTokens) {
+      const uniqueHits = new Map<string, DiscoveredSession>();
+      for (const token of idTokens) {
+        const hit = candidates.find((s) => s.sessionId.toLowerCase() === token);
+        if (hit) uniqueHits.set(hit.sessionId, hit);
+      }
+      if (uniqueHits.size === 1) {
+        return Array.from(uniqueHits.values())[0];
+      }
+      if (uniqueHits.size >= 2) {
+        return undefined;
+      }
+    }
+
+    // 2. Fallback: exact non-generic session title (len >= 8) printed on resume banner/reprint
+    // Again require a single unique hit so multi-row picker menus never trigger premature switches.
+    const normalizedTargetCwd = normalizeCwd(opts?.cwd);
+    const homeDir = normalizeCwd(os.homedir());
+    const titleHits: DiscoveredSession[] = [];
+    for (const s of candidates) {
+      const title = s.title?.replace(/\s+/g, ' ').trim().toLowerCase() ?? '';
+      if (title.length < 8 || title.endsWith('会话')) continue;
+      if (normalizedTargetCwd && s.cwd) {
+        const sameCwd =
+          s.cwd === normalizedTargetCwd ||
+          isDirAncestor(normalizedTargetCwd, s.cwd, homeDir) ||
+          isDirAncestor(s.cwd, normalizedTargetCwd, homeDir);
+        if (!sameCwd) continue;
+      }
+      if (normalizedText.includes(title)) {
+        titleHits.push(s);
+        if (titleHits.length >= 2) return undefined;
+      }
+    }
+    return titleHits.length === 1 ? titleHits[0] : undefined;
+  }
+
   isOpenCodeSqliteAvailable(): boolean {
     return this.opencodeSqliteStore.isAvailable();
   }

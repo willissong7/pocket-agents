@@ -91,7 +91,7 @@ pagt
 
 ### 自有公网 / 反代网关配置演示与链路
 
-支持独立域名端口或复用现有反代子路径（如 `https://pa.example.com:28443/pocket-agent`），自动注入 `<base>` 并同屏生成「局域网 + 公网」双二维码：
+支持独立域名端口或复用现有反代子路径（如 `https://pa.example.com:28443/pocket-agents`），自动注入 `<base>` 并同屏生成「局域网 + 公网」双二维码：
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/willissong7/pocket-agents/main/docs/manual/images/demo-02-public-domain.gif" alt="配置自有公网域名并生成双二维码演示" width="760" />
